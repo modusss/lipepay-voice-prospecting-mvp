@@ -1,0 +1,37 @@
+{
+  "name": "lipepay-voice-prospecting-mvp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MVP de chamadas Twilio conectadas ao OpenAI Realtime por SIP.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "dotenv": "17.2.3",
+    "express": "5.2.1",
+    "openai": "7.0.0",
+    "twilio": "6.0.2",
+    "ws": "8.21.1",
+    "zod": "4.1.12"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.5",
+    "@types/node": "24.10.1",
+    "@types/supertest": "6.0.3",
+    "@types/ws": "8.18.1",
+    "supertest": "7.1.4",
+    "tsx": "4.20.6",
+    "typescript": "7.0.2",
+    "vitest": "4.1.10"
+  }
+}
