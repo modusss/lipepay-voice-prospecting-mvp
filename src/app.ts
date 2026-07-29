@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { resolve } from "node:path";
 import express, {
   type NextFunction,
   type Request,
@@ -6,8 +7,10 @@ import express, {
 } from "express";
 import twilio from "twilio";
 import { ZodError } from "zod";
+import { CallHistoryStore } from "./call-history.js";
 import type { AppConfig } from "./config.js";
 import type {
+  ElevenLabsGateway,
   RealtimeGateway,
   TelephonyGateway,
 } from "./contracts.js";
@@ -15,9 +18,11 @@ import {
   createLeadId,
   LeadContextStore,
   outboundCallSchema,
+  type OutboundCallRequest,
 } from "./domain.js";
 import {
   buildAgentInstructions,
+  buildOpeningMessage,
   openingInstructions,
 } from "./prompt.js";
 
@@ -25,6 +30,7 @@ type Dependencies = {
   config: AppConfig;
   telephony: TelephonyGateway;
   realtime: RealtimeGateway;
+  elevenLabs?: ElevenLabsGateway;
   leadStore?: LeadContextStore;
 };
 
@@ -38,19 +44,48 @@ type IncomingRealtimeEvent = {
 };
 
 export function createApp(dependencies: Dependencies) {
-  const { config, telephony, realtime } = dependencies;
+  const { config, telephony, realtime, elevenLabs } = dependencies;
   const leadStore = dependencies.leadStore ?? new LeadContextStore();
+  const elevenLabsAvailable =
+    config.elevenLabs !== undefined && elevenLabs !== undefined;
+  const callHistory = new CallHistoryStore();
   const processedWebhookIds = new Set<string>();
   const app = express();
+  const dashboardDirectory = resolve(process.cwd(), "public");
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
+
+  app.get("/", requireLocalRequest, (_request, response) => {
+    response.redirect("/dashboard");
+  });
+
+  app.get("/dashboard", requireLocalRequest, (_request, response) => {
+    setDashboardSecurityHeaders(response);
+    response.sendFile(resolve(dashboardDirectory, "dashboard.html"));
+  });
+
+  app.use(
+    "/dashboard-assets",
+    requireLocalRequest,
+    express.static(dashboardDirectory, {
+      etag: false,
+      fallthrough: false,
+      index: false,
+      lastModified: false,
+      maxAge: 0,
+      setHeaders(response) {
+        response.setHeader("Cache-Control", "no-store, max-age=0");
+      },
+    }),
+  );
 
   app.get("/health", (_request, response) => {
     response.json({
       ok: true,
       service: "lipepay-voice-prospecting-mvp",
       testMode: config.testMode,
+      voiceTransport: config.voiceTransport,
     });
   });
 
@@ -92,9 +127,13 @@ export function createApp(dependencies: Dependencies) {
         );
 
         await realtime.acceptCall(callId, {
-          model: config.openai.realtimeModel,
-          voice: config.openai.voice,
+          model:
+            lead?.settings?.model ?? config.openai.realtimeModel,
+          voice: lead?.settings?.voice ?? config.openai.voice,
           instructions,
+          ...(lead?.settings === undefined
+            ? {}
+            : { settings: lead.settings }),
         });
 
         if (event.id !== undefined) {
@@ -111,6 +150,194 @@ export function createApp(dependencies: Dependencies) {
 
   app.use(express.urlencoded({ extended: false, limit: "64kb" }));
   app.use(express.json({ limit: "64kb" }));
+
+  const initiateCall = async (input: OutboundCallRequest) => {
+    if (
+      input.settings?.provider === "elevenlabs" &&
+      !elevenLabsAvailable
+    ) {
+      throw new VoiceProviderUnavailableError(
+        "ElevenLabs ainda não está configurado no servidor.",
+      );
+    }
+
+    const leadId = input.leadId ?? createLeadId();
+    leadStore.set({
+      id: leadId,
+      to: input.to,
+      ...(input.firstName === undefined
+        ? {}
+        : { firstName: input.firstName }),
+      ...(input.instructions === undefined
+        ? {}
+        : { instructions: input.instructions }),
+      ...(input.settings === undefined
+        ? {}
+        : { settings: input.settings }),
+      createdAt: Date.now(),
+    });
+
+    const query = new URLSearchParams({ leadId });
+    const call = await telephony.createCall({
+      to: input.to,
+      from: config.twilio.phoneNumber,
+      twimlUrl: `${config.publicBaseUrl}/twilio/connect-agent?${query.toString()}`,
+      statusCallbackUrl: `${config.publicBaseUrl}/twilio/call-status`,
+      timeLimitSeconds:
+        input.settings?.maxCallDurationSeconds ??
+        config.maxCallDurationSeconds,
+    });
+
+    callHistory.add({
+      callSid: call.sid,
+      leadId,
+      ...(input.firstName === undefined
+        ? {}
+        : { firstName: input.firstName }),
+      to: input.to,
+      status: call.status,
+      createdAt: Date.now(),
+    });
+
+    return {
+      callSid: call.sid,
+      status: call.status,
+      leadId,
+    };
+  };
+
+  app.get(
+    "/api/dashboard",
+    requireLocalRequest,
+    (_request, response) => {
+      response.set("Cache-Control", "no-store").json({
+        ok: true,
+        testMode: config.testMode,
+        voiceTransport: config.voiceTransport,
+        providers: {
+          openai: {
+            available: true,
+          },
+          elevenlabs: {
+            available: elevenLabsAvailable,
+          },
+        },
+        realtimeModel: config.openai.realtimeModel,
+        voice: config.openai.voice,
+        vadThreshold: config.openai.vadThreshold,
+        maxCallDurationSeconds: config.maxCallDurationSeconds,
+        defaultInstructions: config.openai.instructions,
+        callDefaults: {
+          provider: "openai",
+          voice: config.openai.voice,
+          model: config.openai.realtimeModel,
+          maxCallDurationSeconds: config.maxCallDurationSeconds,
+          outputSpeed: 1,
+          reasoningEffort: "auto",
+          noiseReduction: "off",
+          elevenlabs: {
+            stability: 0.5,
+            speed: 1,
+            similarityBoost: 0.8,
+          },
+          vad: {
+            type: "server_vad",
+            threshold: config.openai.vadThreshold,
+            prefixPaddingMs: 300,
+            silenceDurationMs: 500,
+            idleTimeoutMs: null,
+            interruptResponse: true,
+          },
+        },
+        allowedDestinations: [
+          ...config.testDestinationAllowlist.values(),
+        ],
+        calls: callHistory.list(),
+      });
+    },
+  );
+
+  app.get(
+    "/api/dashboard/elevenlabs/options",
+    requireLocalRequest,
+    async (_request, response) => {
+      response.set("Cache-Control", "no-store");
+      if (elevenLabs === undefined) {
+        response.status(503).json({
+          error: "ElevenLabs ainda não está configurado no servidor.",
+        });
+        return;
+      }
+
+      try {
+        response.json({
+          ok: true,
+          ...(await elevenLabs.getOptions()),
+        });
+      } catch (error) {
+        console.error("Falha ao carregar opções do ElevenLabs.", {
+          message:
+            error instanceof Error ? error.message : "Erro desconhecido",
+        });
+        response.status(502).json({
+          error:
+            error instanceof Error
+              ? error.message
+              : "Não foi possível carregar as opções do ElevenLabs.",
+        });
+      }
+    },
+  );
+
+  app.post(
+    "/api/dashboard/calls",
+    requireLocalRequest,
+    requireDashboardMutation,
+    async (request, response, next) => {
+      try {
+        const input = outboundCallSchema.parse(request.body);
+
+        if (
+          config.testMode &&
+          !config.testDestinationAllowlist.has(input.to)
+        ) {
+          response.status(403).json({
+            error:
+              "Número bloqueado pelo TEST_MODE. Adicione-o à allowlist.",
+          });
+          return;
+        }
+
+        response.status(202).json(await initiateCall(input));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
+    "/api/dashboard/calls/:callSid/end",
+    requireLocalRequest,
+    requireDashboardMutation,
+    async (request, response, next) => {
+      try {
+        const callSid = request.params.callSid;
+        if (
+          typeof callSid !== "string" ||
+          !/^CA[a-fA-F0-9]{32}$/.test(callSid)
+        ) {
+          response.status(400).json({ error: "Call SID inválido." });
+          return;
+        }
+
+        const call = await telephony.endCall(callSid);
+        callHistory.updateStatus(call.sid, call.status);
+        response.json({ callSid: call.sid, status: call.status });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   app.post(
     "/api/calls",
@@ -130,30 +357,7 @@ export function createApp(dependencies: Dependencies) {
           return;
         }
 
-        const leadId = input.leadId ?? createLeadId();
-        leadStore.set({
-          id: leadId,
-          to: input.to,
-          ...(input.firstName === undefined
-            ? {}
-            : { firstName: input.firstName }),
-          createdAt: Date.now(),
-        });
-
-        const query = new URLSearchParams({ leadId });
-        const call = await telephony.createCall({
-          to: input.to,
-          from: config.twilio.phoneNumber,
-          twimlUrl: `${config.publicBaseUrl}/twilio/connect-openai?${query.toString()}`,
-          statusCallbackUrl: `${config.publicBaseUrl}/twilio/call-status`,
-          timeLimitSeconds: config.maxCallDurationSeconds,
-        });
-
-        response.status(202).json({
-          callSid: call.sid,
-          status: call.status,
-          leadId,
-        });
+        response.status(202).json(await initiateCall(input));
       } catch (error) {
         next(error);
       }
@@ -161,26 +365,125 @@ export function createApp(dependencies: Dependencies) {
   );
 
   app.post(
-    "/twilio/connect-openai",
+    ["/twilio/connect-agent", "/twilio/connect-openai"],
     validateTwilioWebhook(config, telephony),
-    (request, response) => {
+    async (request, response) => {
       const leadId =
         typeof request.query.leadId === "string"
           ? request.query.leadId
           : undefined;
+      const lead =
+        leadId === undefined ? undefined : leadStore.get(leadId);
 
       if (
         leadId === undefined ||
         !/^[A-Za-z0-9_-]{1,64}$/.test(leadId) ||
-        leadStore.get(leadId) === undefined
+        lead === undefined
       ) {
         response.status(400).type("text/plain").send("Lead inválido.");
         return;
       }
 
+      if (lead.settings?.provider === "elevenlabs") {
+        if (elevenLabs === undefined) {
+          response
+            .status(503)
+            .type("text/plain")
+            .send("ElevenLabs não configurado.");
+          return;
+        }
+
+        try {
+          const twiml = await elevenLabs.registerTwilioCall({
+            from: config.twilio.phoneNumber,
+            to: lead.to,
+            instructions: buildAgentInstructions(
+              config.openai.instructions,
+              lead,
+            ),
+            firstMessage:
+              lead.settings.elevenlabs?.firstMessage ??
+              buildOpeningMessage(lead),
+            ...(lead.settings.elevenlabs === undefined
+              ? {}
+              : {
+                  settings: {
+                    ...(lead.settings.elevenlabs.voiceId === undefined
+                      ? {}
+                      : {
+                          voiceId:
+                            lead.settings.elevenlabs.voiceId,
+                        }),
+                    ...(lead.settings.elevenlabs.llm === undefined
+                      ? {}
+                      : { llm: lead.settings.elevenlabs.llm }),
+                    stability:
+                      lead.settings.elevenlabs.stability,
+                    speed: lead.settings.elevenlabs.speed,
+                    similarityBoost:
+                      lead.settings.elevenlabs.similarityBoost,
+                    ...(lead.settings.elevenlabs.keywords === undefined
+                      ? {}
+                      : {
+                          keywords:
+                            lead.settings.elevenlabs.keywords,
+                        }),
+                    ...(lead.settings.elevenlabs
+                      .softTimeoutMessage === undefined
+                      ? {}
+                      : {
+                          softTimeoutMessage:
+                            lead.settings.elevenlabs
+                              .softTimeoutMessage,
+                        }),
+                  },
+                }),
+          });
+          response.type("text/xml").send(twiml);
+        } catch (error) {
+          console.error("Falha ao conectar a chamada ao ElevenLabs.", {
+            message:
+              error instanceof Error
+                ? error.message
+                : "Erro desconhecido",
+          });
+          const unavailableResponse = new twilio.twiml.VoiceResponse();
+          unavailableResponse.say(
+            { language: "pt-BR" },
+            "Não foi possível conectar o assistente virtual. Tente novamente mais tarde.",
+          );
+          unavailableResponse.hangup();
+          response
+            .type("text/xml")
+            .send(unavailableResponse.toString());
+        }
+        return;
+      }
+
       const voiceResponse = new twilio.twiml.VoiceResponse();
+      voiceResponse.say(
+        { language: "pt-BR" },
+        "Olá. Estamos conectando você ao assistente da LipePay. Aguarde alguns segundos.",
+      );
+
+      if (config.voiceTransport === "media-stream") {
+        const connect = voiceResponse.connect();
+        const stream = connect.stream({
+          url: createPublicWebSocketUrl(
+            config.publicBaseUrl,
+            "/twilio/media-stream",
+          ),
+        });
+        stream.parameter({ name: "leadId", value: leadId });
+        voiceResponse.hangup();
+        response.type("text/xml").send(voiceResponse.toString());
+        return;
+      }
+
       const dial = voiceResponse.dial({
+        action: `${config.publicBaseUrl}/twilio/dial-status`,
         answerOnBridge: true,
+        method: "POST",
         timeout: 20,
         timeLimit: config.maxCallDurationSeconds,
       });
@@ -189,9 +492,26 @@ export function createApp(dependencies: Dependencies) {
       });
       const sipUri =
         `sip:${config.openai.projectId}@sip.api.openai.com` +
-        `;transport=tls;region=br1?${sipQuery.toString()}`;
+        `;transport=tls?${sipQuery.toString()}`;
 
       dial.sip(sipUri);
+      response.type("text/xml").send(voiceResponse.toString());
+    },
+  );
+
+  app.post(
+    "/twilio/dial-status",
+    validateTwilioWebhook(config, telephony),
+    (request, response) => {
+      console.info("Resultado da ponte SIP Twilio/OpenAI.", {
+        parentCallSid: request.body.CallSid,
+        childCallSid: request.body.DialCallSid,
+        dialCallStatus: request.body.DialCallStatus,
+        sipResponseCode: request.body.DialSipResponseCode,
+      });
+
+      const voiceResponse = new twilio.twiml.VoiceResponse();
+      voiceResponse.hangup();
       response.type("text/xml").send(voiceResponse.toString());
     },
   );
@@ -204,6 +524,21 @@ export function createApp(dependencies: Dependencies) {
         callSid: request.body.CallSid,
         callStatus: request.body.CallStatus,
       });
+      const duration =
+        typeof request.body.CallDuration === "string" &&
+        /^\d+$/.test(request.body.CallDuration)
+          ? Number(request.body.CallDuration)
+          : undefined;
+      if (
+        typeof request.body.CallSid === "string" &&
+        typeof request.body.CallStatus === "string"
+      ) {
+        callHistory.updateStatus(
+          request.body.CallSid,
+          request.body.CallStatus,
+          duration,
+        );
+      }
       response.sendStatus(204);
     },
   );
@@ -226,6 +561,11 @@ export function createApp(dependencies: Dependencies) {
         return;
       }
 
+      if (error instanceof VoiceProviderUnavailableError) {
+        response.status(409).json({ error: error.message });
+        return;
+      }
+
       console.error("Erro não tratado.", {
         message: error instanceof Error ? error.message : "Erro desconhecido",
       });
@@ -234,6 +574,56 @@ export function createApp(dependencies: Dependencies) {
   );
 
   return app;
+}
+
+class VoiceProviderUnavailableError extends Error {}
+
+function requireLocalRequest(
+  request: Request,
+  response: Response,
+  next: NextFunction,
+) {
+  const remoteAddress = request.socket.remoteAddress ?? "";
+  const forwardedFor = request.header("x-forwarded-for");
+  const isLoopback =
+    remoteAddress === "127.0.0.1" ||
+    remoteAddress === "::1" ||
+    remoteAddress === "::ffff:127.0.0.1";
+
+  if (forwardedFor !== undefined || !isLoopback) {
+    response
+      .status(403)
+      .json({ error: "Dashboard disponível apenas localmente." });
+    return;
+  }
+
+  next();
+}
+
+function requireDashboardMutation(
+  request: Request,
+  response: Response,
+  next: NextFunction,
+) {
+  if (request.header("x-lipepay-dashboard") !== "local") {
+    response.status(403).json({ error: "Origem não autorizada." });
+    return;
+  }
+
+  next();
+}
+
+function setDashboardSecurityHeaders(response: Response): void {
+  response.set({
+    "Cache-Control": "no-store",
+    "Content-Security-Policy":
+      "default-src 'self'; base-uri 'none'; form-action 'self'; " +
+      "frame-ancestors 'none'; img-src 'self' data:; media-src https:; " +
+      "script-src 'self'; style-src 'self'",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+  });
 }
 
 function requireInternalToken(expectedToken: string) {
@@ -304,4 +694,13 @@ function getSipHeader(
   return event.data?.sip_headers?.find(
     (header) => header.name?.toLowerCase() === name.toLowerCase(),
   )?.value;
+}
+
+function createPublicWebSocketUrl(
+  publicBaseUrl: string,
+  pathname: string,
+): string {
+  const url = new URL(pathname, publicBaseUrl);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  return url.toString();
 }

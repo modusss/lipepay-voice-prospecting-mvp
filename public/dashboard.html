@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Painel local para testar ligações do LipePay Voice."
+    />
+    <title>LipePay Voice — Dashboard de ligações</title>
+    <link
+      rel="stylesheet"
+      href="/dashboard-assets/dashboard.css?v=20260729-5"
+    />
+    <script
+      src="/dashboard-assets/dashboard.js?v=20260729-5"
+      defer
+    ></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Navegação principal">
+        <a class="brand" href="/dashboard" aria-label="LipePay Voice">
+          <span class="brand-mark" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i>
+          </span>
+          <span>LipePay <strong>Voice</strong></span>
+        </a>
+
+        <nav class="side-nav">
+          <a class="active" href="#nova-ligacao">
+            <span aria-hidden="true">⌂</span> Dashboard
+          </a>
+          <a href="#chamadas">
+            <span aria-hidden="true">☎</span> Ligações
+          </a>
+          <a href="#prompt">
+            <span aria-hidden="true">✎</span> Prompts
+          </a>
+        </nav>
+
+        <div class="sidebar-note">
+          <span class="note-dot"></span>
+          <div>
+            <strong>Painel local</strong>
+            <span>Credenciais protegidas no servidor</span>
+          </div>
+        </div>
+      </aside>
+
+      <main>
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">Operação de voz</p>
+            <h1>Dashboard de ligações</h1>
+          </div>
+          <div class="status-list" aria-label="Status do sistema">
+            <span class="status-pill success">
+              <i></i> Servidor online
+            </span>
+            <span class="status-pill success">
+              <i></i> <span id="transport-status">Media Stream ativo</span>
+            </span>
+            <span class="status-pill warning" id="test-mode-pill">
+              <i></i> Modo de teste
+            </span>
+          </div>
+        </header>
+
+        <div class="content">
+          <section class="primary-grid">
+            <article class="card call-card" id="nova-ligacao">
+              <div class="card-heading">
+                <div>
+                  <p class="section-kicker">Disparo manual</p>
+                  <h2>Nova ligação</h2>
+                </div>
+                <span class="step-badge">01</span>
+              </div>
+
+              <form id="call-form">
+                <label for="first-name">Nome do contato</label>
+                <div class="input-wrap">
+                  <span aria-hidden="true">◎</span>
+                  <input
+                    id="first-name"
+                    name="firstName"
+                    maxlength="80"
+                    autocomplete="off"
+                    placeholder="Ex.: Fillype"
+                  />
+                </div>
+
+                <label for="destination">Telefone autorizado</label>
+                <div class="input-wrap">
+                  <span aria-hidden="true">☎</span>
+                  <select id="destination" name="to" required>
+                    <option value="">Carregando números...</option>
+                  </select>
+                </div>
+                <p class="field-help">
+                  Somente destinos presentes na allowlist de teste.
+                </p>
+
+                <button class="primary-button" id="start-call" type="submit">
+                  <span class="button-icon" aria-hidden="true">☎</span>
+                  <span>Iniciar ligação</span>
+                </button>
+
+                <button
+                  class="danger-button"
+                  id="end-call"
+                  type="button"
+                  hidden
+                >
+                  Encerrar ligação ativa
+                </button>
+              </form>
+            </article>
+
+            <article class="card prompt-card" id="prompt">
+              <div class="card-heading prompt-heading">
+                <div>
+                  <p class="section-kicker">Comportamento da IA</p>
+                  <h2>Prompt da chamada</h2>
+                </div>
+                <label class="check-control">
+                  <input id="use-default" type="checkbox" checked />
+                  <span>Usar prompt padrão</span>
+                </label>
+              </div>
+
+              <div class="prompt-toolbar">
+                <label for="prompt-preset">Modelo rápido</label>
+                <select id="prompt-preset">
+                  <option value="default">Prompt padrão</option>
+                  <option value="prospecting">Prospecção comercial</option>
+                  <option value="qualification">Qualificação de lead</option>
+                  <option value="scheduling">Agendamento</option>
+                </select>
+              </div>
+
+              <label class="sr-only" for="instructions">
+                Instruções da chamada
+              </label>
+              <textarea
+                id="instructions"
+                maxlength="12000"
+                minlength="40"
+                spellcheck="true"
+                aria-describedby="prompt-help prompt-count"
+              ></textarea>
+              <div class="prompt-meta">
+                <p id="prompt-help">
+                  O texto personalizado vale apenas para esta ligação.
+                </p>
+                <span id="prompt-count">0 / 12.000</span>
+              </div>
+
+              <div class="prompt-actions">
+                <button class="text-button" id="restore-prompt" type="button">
+                  ↶ Restaurar padrão
+                </button>
+              </div>
+
+              <details class="advanced" open>
+                <summary>Configurações da chamada</summary>
+                <div class="settings-grid provider-grid">
+                  <label class="setting-control" for="provider-setting">
+                    <span>Provedor de voz</span>
+                    <select id="provider-setting">
+                      <option value="openai">OpenAI Realtime</option>
+                      <option value="elevenlabs">ElevenLabs Agent</option>
+                    </select>
+                    <small>Escolha a tecnologia usada nesta ligação.</small>
+                  </label>
+
+                  <label class="setting-control" for="duration-setting">
+                    <span>Duração máxima</span>
+                    <select id="duration-setting">
+                      <option value="60">1 minuto</option>
+                      <option value="180">3 minutos</option>
+                      <option value="300">5 minutos</option>
+                      <option value="600">10 minutos</option>
+                      <option value="900">15 minutos</option>
+                    </select>
+                    <small>A Twilio encerra ao atingir o limite.</small>
+                  </label>
+                </div>
+
+                <div class="provider-notice" id="elevenlabs-notice" hidden>
+                  <strong>Ajustes por chamada do ElevenLabs Agent</strong>
+                  <p>
+                    O prompt, a primeira mensagem e os ajustes abaixo valem
+                    apenas para esta ligação. Formato μ-law, turn-taking,
+                    pronúncia e modo expressivo permanecem no Agent.
+                  </p>
+                </div>
+
+                <div
+                  class="settings-section elevenlabs-settings"
+                  id="elevenlabs-settings"
+                  hidden
+                >
+                  <div class="settings-section-heading">
+                    <div>
+                      <h3>Voz e inteligência</h3>
+                      <p id="elevenlabs-options-status">
+                        As opções serão carregadas da ElevenLabs.
+                      </p>
+                    </div>
+                    <button
+                      class="text-button"
+                      id="refresh-elevenlabs"
+                      type="button"
+                    >
+                      ↻ Atualizar opções
+                    </button>
+                  </div>
+
+                  <div class="settings-grid settings-grid-three">
+                    <label class="setting-control" for="elevenlabs-voice">
+                      <span>Voz em português</span>
+                      <select id="elevenlabs-voice" disabled>
+                        <option value="">Carregando vozes...</option>
+                      </select>
+                      <small>
+                        Vozes verificadas em português aparecem primeiro.
+                      </small>
+                    </label>
+
+                    <div class="setting-control voice-preview-control">
+                      <span>Amostra da voz</span>
+                      <button
+                        class="secondary-button compact"
+                        id="preview-elevenlabs-voice"
+                        type="button"
+                        disabled
+                      >
+                        ▶ Ouvir amostra
+                      </button>
+                      <small>Reproduz a amostra fornecida pela ElevenLabs.</small>
+                    </div>
+
+                    <label class="setting-control" for="elevenlabs-llm">
+                      <span>Modelo do Agent</span>
+                      <select id="elevenlabs-llm" disabled>
+                        <option value="">Carregando modelos...</option>
+                      </select>
+                      <small>Modelo de linguagem usado para responder.</small>
+                    </label>
+                  </div>
+
+                  <label
+                    class="setting-control first-message-control"
+                    for="elevenlabs-first-message"
+                  >
+                    <span>Primeira mensagem</span>
+                    <textarea
+                      id="elevenlabs-first-message"
+                      maxlength="500"
+                      placeholder="Deixe em branco para usar a saudação automática com o nome do contato."
+                    ></textarea>
+                    <small>
+                      Mensagem falada assim que a pessoa atende a ligação.
+                    </small>
+                  </label>
+
+                  <div class="settings-grid provider-grid">
+                    <label
+                      class="setting-control"
+                      for="elevenlabs-keywords"
+                    >
+                      <span>Palavras importantes</span>
+                      <input
+                        id="elevenlabs-keywords"
+                        type="text"
+                        maxlength="500"
+                        placeholder="LipePay, LPOticas, Pix"
+                      />
+                      <small>
+                        Termos separados por vírgula para melhorar o
+                        reconhecimento da fala.
+                      </small>
+                    </label>
+
+                    <label
+                      class="setting-control"
+                      for="elevenlabs-soft-timeout"
+                    >
+                      <span>Mensagem durante espera</span>
+                      <input
+                        id="elevenlabs-soft-timeout"
+                        type="text"
+                        maxlength="200"
+                        placeholder="Entendi, deixe-me verificar."
+                      />
+                      <small>
+                        Frase curta usada se o modelo demorar para responder.
+                      </small>
+                    </label>
+                  </div>
+
+                  <div class="settings-grid settings-grid-three">
+                    <label class="setting-control" for="elevenlabs-stability">
+                      <span>
+                        Estabilidade
+                        <output id="elevenlabs-stability-output">0,50</output>
+                      </span>
+                      <input
+                        id="elevenlabs-stability"
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value="0.5"
+                      />
+                      <small>
+                        Menor é mais expressiva; maior é mais consistente.
+                      </small>
+                    </label>
+
+                    <label class="setting-control" for="elevenlabs-similarity">
+                      <span>
+                        Similaridade
+                        <output id="elevenlabs-similarity-output">0,80</output>
+                      </span>
+                      <input
+                        id="elevenlabs-similarity"
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value="0.8"
+                      />
+                      <small>
+                        Fidelidade ao timbre original da voz selecionada.
+                      </small>
+                    </label>
+
+                    <label class="setting-control" for="elevenlabs-speed">
+                      <span>
+                        Velocidade
+                        <output id="elevenlabs-speed-output">1,00×</output>
+                      </span>
+                      <input
+                        id="elevenlabs-speed"
+                        type="range"
+                        min="0.7"
+                        max="1.2"
+                        step="0.05"
+                        value="1"
+                      />
+                      <small>
+                        Ajuste de 0,70× a 1,20× para clareza e ritmo.
+                      </small>
+                    </label>
+                  </div>
+
+                  <audio id="elevenlabs-preview-audio" preload="none"></audio>
+                </div>
+
+                <div class="settings-grid">
+                  <label
+                    class="setting-control"
+                    for="voice-setting"
+                    data-openai-settings
+                  >
+                    <span>Voz</span>
+                    <select id="voice-setting">
+                      <option value="marin">Marin — recomendada</option>
+                      <option value="cedar">Cedar — recomendada</option>
+                      <option value="coral">Coral</option>
+                      <option value="sage">Sage</option>
+                      <option value="alloy">Alloy</option>
+                      <option value="ash">Ash</option>
+                      <option value="ballad">Ballad</option>
+                      <option value="echo">Echo</option>
+                      <option value="shimmer">Shimmer</option>
+                      <option value="verse">Verse</option>
+                    </select>
+                    <small>Timbre usado nesta ligação.</small>
+                  </label>
+
+                  <label
+                    class="setting-control"
+                    for="model-setting"
+                    data-openai-settings
+                  >
+                    <span>Modelo</span>
+                    <select id="model-setting">
+                      <option value="gpt-realtime-2.1">
+                        Realtime 2.1 — maior qualidade
+                      </option>
+                      <option value="gpt-realtime-2.1-mini">
+                        Realtime 2.1 mini — econômico
+                      </option>
+                    </select>
+                    <small>Equilibra qualidade, latência e custo.</small>
+                  </label>
+
+                  <label
+                    class="setting-control"
+                    for="reasoning-setting"
+                    data-openai-settings
+                  >
+                    <span>Raciocínio</span>
+                    <select id="reasoning-setting">
+                      <option value="auto">Automático</option>
+                      <option value="minimal">Mínimo — mais rápido</option>
+                      <option value="low">Baixo</option>
+                      <option value="medium">Médio</option>
+                      <option value="high">Alto — mais elaborado</option>
+                    </select>
+                    <small>Mais raciocínio pode aumentar a latência.</small>
+                  </label>
+                </div>
+
+                <div class="settings-section" data-openai-settings>
+                  <div class="settings-section-heading">
+                    <div>
+                      <h3>Áudio e ritmo</h3>
+                      <p>Refine clareza e velocidade da conversa.</p>
+                    </div>
+                    <button
+                      class="text-button"
+                      id="restore-settings"
+                      type="button"
+                    >
+                      ↶ Restaurar ajustes
+                    </button>
+                  </div>
+
+                  <div class="settings-grid settings-grid-three">
+                    <label class="setting-control" for="speed-setting">
+                      <span>
+                        Velocidade da fala
+                        <output id="speed-output">1,00×</output>
+                      </span>
+                      <input
+                        id="speed-setting"
+                        type="range"
+                        min="0.75"
+                        max="1.25"
+                        step="0.05"
+                        value="1"
+                      />
+                      <small>Mais lenta para clareza; mais rápida para objetividade.</small>
+                    </label>
+
+                    <label class="setting-control" for="noise-setting">
+                      <span>Redução de ruído</span>
+                      <select id="noise-setting">
+                        <option value="off">Desligada</option>
+                        <option value="near_field">Microfone próximo</option>
+                        <option value="far_field">Ambiente distante</option>
+                      </select>
+                      <small>Ajuda o VAD em ambientes com ruído.</small>
+                    </label>
+
+                    <label class="setting-control" for="vad-mode-setting">
+                      <span>Detecção de fala</span>
+                      <select id="vad-mode-setting">
+                        <option value="server_vad">
+                          Server VAD — preciso
+                        </option>
+                        <option value="semantic_vad">
+                          Semantic VAD — natural
+                        </option>
+                      </select>
+                      <small>Define como a IA percebe o fim da fala.</small>
+                    </label>
+                  </div>
+                </div>
+
+                <div
+                  class="settings-section"
+                  id="server-vad-settings"
+                  data-openai-settings
+                >
+                  <div class="settings-section-heading">
+                    <div>
+                      <h3>Ajuste do Server VAD</h3>
+                      <p>Controle quando a fala começa e termina.</p>
+                    </div>
+                  </div>
+
+                  <div class="settings-grid settings-grid-three">
+                    <label class="setting-control" for="vad-threshold-setting">
+                      <span>
+                        Sensibilidade
+                        <output id="vad-threshold-output">0,65</output>
+                      </span>
+                      <input
+                        id="vad-threshold-setting"
+                        type="range"
+                        min="0.30"
+                        max="0.90"
+                        step="0.05"
+                        value="0.65"
+                      />
+                      <small>Maior valor ignora mais ruído e sons baixos.</small>
+                    </label>
+
+                    <label class="setting-control" for="silence-setting">
+                      <span>
+                        Pausa para responder
+                        <output id="silence-output">500 ms</output>
+                      </span>
+                      <input
+                        id="silence-setting"
+                        type="range"
+                        min="200"
+                        max="1500"
+                        step="100"
+                        value="500"
+                      />
+                      <small>Maior valor respeita pausas durante a frase.</small>
+                    </label>
+
+                    <label class="setting-control" for="prefix-setting">
+                      <span>
+                        Áudio anterior
+                        <output id="prefix-output">300 ms</output>
+                      </span>
+                      <input
+                        id="prefix-setting"
+                        type="range"
+                        min="100"
+                        max="800"
+                        step="50"
+                        value="300"
+                      />
+                      <small>Preserva o início da fala detectada.</small>
+                    </label>
+
+                    <label class="setting-control" for="idle-setting">
+                      <span>Retomar após silêncio</span>
+                      <select id="idle-setting">
+                        <option value="0">Desligado</option>
+                        <option value="10000">10 segundos</option>
+                        <option value="20000">20 segundos</option>
+                        <option value="30000">30 segundos</option>
+                        <option value="60000">60 segundos</option>
+                      </select>
+                      <small>A IA pergunta se a pessoa ainda está na linha.</small>
+                    </label>
+                  </div>
+                </div>
+
+                <div
+                  class="settings-section"
+                  id="semantic-vad-settings"
+                  data-openai-settings
+                  hidden
+                >
+                  <div class="settings-section-heading">
+                    <div>
+                      <h3>Ajuste do Semantic VAD</h3>
+                      <p>Deixe a IA avaliar semanticamente o fim da frase.</p>
+                    </div>
+                  </div>
+                  <div class="settings-grid settings-grid-three">
+                    <label class="setting-control" for="eagerness-setting">
+                      <span>Rapidez para responder</span>
+                      <select id="eagerness-setting">
+                        <option value="low">Calma — espera mais</option>
+                        <option value="medium">Equilibrada</option>
+                        <option value="high">Rápida</option>
+                        <option value="auto">Automática</option>
+                      </select>
+                      <small>Use “calma” para reduzir interrupções.</small>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="switch-row" data-openai-settings>
+                  <div>
+                    <strong>Permitir que a pessoa interrompa a IA</strong>
+                    <span>Interrompe o áudio assim que uma fala é detectada.</span>
+                  </div>
+                  <label class="switch" for="interrupt-setting">
+                    <input id="interrupt-setting" type="checkbox" checked />
+                    <span aria-hidden="true"></span>
+                    <span class="sr-only">Permitir interrupções</span>
+                  </label>
+                </div>
+              </details>
+            </article>
+          </section>
+
+          <section class="secondary-grid" id="chamadas">
+            <article class="card history-card">
+              <div class="card-heading">
+                <div>
+                  <p class="section-kicker">Sessão atual</p>
+                  <h2>Chamadas recentes</h2>
+                </div>
+                <button
+                  class="icon-button"
+                  id="refresh-calls"
+                  type="button"
+                  aria-label="Atualizar chamadas"
+                  title="Atualizar chamadas"
+                >
+                  ↻
+                </button>
+              </div>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Contato</th>
+                      <th>Status</th>
+                      <th>Duração</th>
+                      <th><span class="sr-only">Ação</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="calls-body">
+                    <tr class="empty-row">
+                      <td colspan="4">Nenhuma ligação nesta sessão.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="card timeline-card">
+              <div class="card-heading">
+                <div>
+                  <p class="section-kicker">Acompanhamento</p>
+                  <h2>Linha da chamada</h2>
+                </div>
+                <span class="live-label"><i></i> Ao vivo</span>
+              </div>
+
+              <div class="timeline" id="call-timeline">
+                <div class="timeline-step" data-step="preparing">
+                  <span class="timeline-icon">✓</span>
+                  <strong>Preparando</strong>
+                  <small>Aguardando início</small>
+                </div>
+                <span class="timeline-line"></span>
+                <div class="timeline-step" data-step="calling">
+                  <span class="timeline-icon">☎</span>
+                  <strong>Chamando</strong>
+                  <small>Aguardando início</small>
+                </div>
+                <span class="timeline-line"></span>
+                <div class="timeline-step" data-step="conversation">
+                  <span class="timeline-icon">◌</span>
+                  <strong>Em conversa</strong>
+                  <small>Aguardando início</small>
+                </div>
+              </div>
+
+              <div class="current-call" id="current-call">
+                <span>Nenhuma chamada selecionada</span>
+                <strong>Pronto para o primeiro teste</strong>
+              </div>
+            </article>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <dialog id="confirmation-dialog">
+      <form method="dialog">
+        <span class="dialog-icon" aria-hidden="true">☎</span>
+        <h2>Confirmar ligação?</h2>
+        <p>
+          A Twilio iniciará uma chamada real para o número autorizado
+          selecionado.
+        </p>
+        <div class="dialog-actions">
+          <button class="secondary-button" value="cancel">Cancelar</button>
+          <button class="primary-button compact" value="confirm">
+            Confirmar e ligar
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

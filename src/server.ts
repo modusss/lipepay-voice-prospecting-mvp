@@ -1,9 +1,14 @@
+import { createServer } from "node:http";
 import { createApp } from "./app.js";
 import { loadConfig } from "./config.js";
+import { LeadContextStore } from "./domain.js";
+import { ElevenLabsApiGateway } from "./gateways/elevenlabs.js";
 import { OpenAIRealtimeGateway } from "./gateways/openai-realtime.js";
 import { TwilioGateway } from "./gateways/twilio.js";
+import { TwilioRealtimeMediaBridge } from "./media-stream-bridge.js";
 
 const config = loadConfig();
+const leadStore = new LeadContextStore();
 const telephony = new TwilioGateway(
   config.twilio.accountSid,
   config.twilio.authToken,
@@ -12,17 +17,44 @@ const realtime = new OpenAIRealtimeGateway(
   config.openai.apiKey,
   config.openai.webhookSecret,
 );
-const app = createApp({ config, telephony, realtime });
+const elevenLabs =
+  config.elevenLabs === undefined
+    ? undefined
+    : new ElevenLabsApiGateway(
+        config.elevenLabs.apiKey,
+        config.elevenLabs.agentId,
+      );
+const app = createApp({
+  config,
+  telephony,
+  realtime,
+  leadStore,
+  ...(elevenLabs === undefined ? {} : { elevenLabs }),
+});
+const server = createServer(app);
+const mediaBridge =
+  config.voiceTransport === "media-stream"
+    ? new TwilioRealtimeMediaBridge({
+        config,
+        telephony,
+        leadStore,
+      })
+    : undefined;
 
-const server = app.listen(config.port, () => {
+mediaBridge?.attach(server);
+
+server.listen(config.port, () => {
   console.info(`Servidor iniciado na porta ${config.port}.`, {
     publicBaseUrl: config.publicBaseUrl,
     testMode: config.testMode,
+    voiceTransport: config.voiceTransport,
+    elevenLabs: elevenLabs === undefined ? "não configurado" : "disponível",
   });
 });
 
 function shutdown(signal: string) {
   console.info(`Encerrando após ${signal}.`);
+  mediaBridge?.close();
   server.close((error) => {
     if (error !== undefined) {
       console.error("Falha ao encerrar servidor.", { message: error.message });

@@ -1,5 +1,73 @@
 import { z } from "zod";
 
+const realtimeVoiceSchema = z.enum([
+  "alloy",
+  "ash",
+  "ballad",
+  "coral",
+  "echo",
+  "sage",
+  "shimmer",
+  "verse",
+  "marin",
+  "cedar",
+]);
+
+const serverVadSchema = z.object({
+  type: z.literal("server_vad"),
+  threshold: z.number().min(0).max(1),
+  prefixPaddingMs: z.number().int().min(100).max(1_000),
+  silenceDurationMs: z.number().int().min(200).max(2_000),
+  idleTimeoutMs: z.number().int().min(5_000).max(60_000).nullable(),
+  interruptResponse: z.boolean(),
+});
+
+const semanticVadSchema = z.object({
+  type: z.literal("semantic_vad"),
+  eagerness: z.enum(["low", "medium", "high", "auto"]),
+  interruptResponse: z.boolean(),
+});
+
+const elevenLabsSettingsSchema = z.object({
+  voiceId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{8,64}$/)
+    .optional(),
+  llm: z.string().trim().min(1).max(120).optional(),
+  stability: z.number().min(0).max(1),
+  speed: z.number().min(0.7).max(1.2),
+  similarityBoost: z.number().min(0).max(1),
+  firstMessage: z.string().trim().min(10).max(500).optional(),
+  keywords: z
+    .array(z.string().trim().min(1).max(50))
+    .max(20)
+    .optional(),
+  softTimeoutMessage: z.string().trim().min(1).max(200).optional(),
+});
+
+export const callSettingsSchema = z.object({
+  provider: z.enum(["openai", "elevenlabs"]).default("openai"),
+  voice: realtimeVoiceSchema,
+  model: z.enum(["gpt-realtime-2.1", "gpt-realtime-2.1-mini"]),
+  maxCallDurationSeconds: z.number().int().min(30).max(900),
+  outputSpeed: z.number().min(0.25).max(1.5),
+  reasoningEffort: z.enum([
+    "auto",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+  ]),
+  noiseReduction: z.enum(["off", "near_field", "far_field"]),
+  elevenlabs: elevenLabsSettingsSchema.optional(),
+  vad: z.discriminatedUnion("type", [
+    serverVadSchema,
+    semanticVadSchema,
+  ]),
+});
+
+export type CallSettings = z.infer<typeof callSettingsSchema>;
+
 export const outboundCallSchema = z.object({
   to: z.string().regex(/^\+[1-9]\d{7,14}$/, {
     message: "Use o formato E.164, por exemplo +5571999999999.",
@@ -9,6 +77,8 @@ export const outboundCallSchema = z.object({
     .regex(/^[A-Za-z0-9_-]{1,64}$/)
     .optional(),
   firstName: z.string().trim().min(1).max(80).optional(),
+  instructions: z.string().trim().min(40).max(12_000).optional(),
+  settings: callSettingsSchema.optional(),
 });
 
 export type OutboundCallRequest = z.infer<typeof outboundCallSchema>;
@@ -17,6 +87,8 @@ export type LeadContext = {
   id: string;
   to: string;
   firstName?: string;
+  instructions?: string;
+  settings?: CallSettings;
   createdAt: number;
 };
 

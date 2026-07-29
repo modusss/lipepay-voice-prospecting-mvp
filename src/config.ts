@@ -5,6 +5,15 @@ const booleanFromEnv = z
   .enum(["true", "false"])
   .transform((value) => value === "true");
 
+const optionalSecret = (minimumLength: number) =>
+  z.preprocess(
+    (value) =>
+      typeof value === "string" && value.trim().length === 0
+        ? undefined
+        : value,
+    z.string().min(minimumLength).optional(),
+  );
+
 const envSchema = z
   .object({
     PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
@@ -16,6 +25,9 @@ const envSchema = z
       .min(30)
       .max(900)
       .default(180),
+    VOICE_TRANSPORT: z
+      .enum(["media-stream", "sip"])
+      .default("media-stream"),
     TEST_MODE: booleanFromEnv.default(true),
     TEST_DESTINATION_ALLOWLIST: z.string().default(""),
 
@@ -28,6 +40,11 @@ const envSchema = z
     OPENAI_PROJECT_ID: z.string().regex(/^proj_[A-Za-z0-9_-]+$/),
     OPENAI_WEBHOOK_SECRET: z.string().min(16),
     OPENAI_REALTIME_MODEL: z.string().default("gpt-realtime-2.1"),
+    OPENAI_VAD_THRESHOLD: z.coerce
+      .number()
+      .min(0)
+      .max(1)
+      .default(0.65),
     OPENAI_VOICE: z
       .enum([
         "alloy",
@@ -42,6 +59,10 @@ const envSchema = z
         "cedar",
       ])
       .default("marin"),
+
+    ELEVENLABS_API_KEY: optionalSecret(20),
+    ELEVENLABS_AGENT_ID: optionalSecret(8),
+
     AGENT_INSTRUCTIONS: z.string().min(40),
   })
   .superRefine((env, context) => {
@@ -57,6 +78,18 @@ const envSchema = z
         message: "Informe ao menos um número quando TEST_MODE=true.",
       });
     }
+
+    if (
+      (env.ELEVENLABS_API_KEY === undefined) !==
+      (env.ELEVENLABS_AGENT_ID === undefined)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["ELEVENLABS_API_KEY"],
+        message:
+          "Informe ELEVENLABS_API_KEY e ELEVENLABS_AGENT_ID juntos.",
+      });
+    }
   });
 
 export type AppConfig = {
@@ -64,6 +97,7 @@ export type AppConfig = {
   publicBaseUrl: string;
   internalApiToken: string;
   maxCallDurationSeconds: number;
+  voiceTransport: "media-stream" | "sip";
   testMode: boolean;
   testDestinationAllowlist: ReadonlySet<string>;
   twilio: {
@@ -77,6 +111,7 @@ export type AppConfig = {
     projectId: string;
     webhookSecret: string;
     realtimeModel: string;
+    vadThreshold: number;
     voice:
       | "alloy"
       | "ash"
@@ -90,6 +125,10 @@ export type AppConfig = {
       | "cedar";
     instructions: string;
   };
+  elevenLabs?: {
+    apiKey: string;
+    agentId: string;
+  };
 };
 
 export function loadConfig(
@@ -102,6 +141,7 @@ export function loadConfig(
     publicBaseUrl: env.PUBLIC_BASE_URL.replace(/\/+$/, ""),
     internalApiToken: env.INTERNAL_API_TOKEN,
     maxCallDurationSeconds: env.MAX_CALL_DURATION_SECONDS,
+    voiceTransport: env.VOICE_TRANSPORT,
     testMode: env.TEST_MODE,
     testDestinationAllowlist: new Set(
       env.TEST_DESTINATION_ALLOWLIST.split(",")
@@ -119,8 +159,18 @@ export function loadConfig(
       projectId: env.OPENAI_PROJECT_ID,
       webhookSecret: env.OPENAI_WEBHOOK_SECRET,
       realtimeModel: env.OPENAI_REALTIME_MODEL,
+      vadThreshold: env.OPENAI_VAD_THRESHOLD,
       voice: env.OPENAI_VOICE,
       instructions: env.AGENT_INSTRUCTIONS,
     },
+    ...(env.ELEVENLABS_API_KEY !== undefined &&
+    env.ELEVENLABS_AGENT_ID !== undefined
+      ? {
+          elevenLabs: {
+            apiKey: env.ELEVENLABS_API_KEY,
+            agentId: env.ELEVENLABS_AGENT_ID,
+          },
+        }
+      : {}),
   };
 }

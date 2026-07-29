@@ -1,0 +1,805 @@
+"use strict";
+
+const elements = {
+  form: document.querySelector("#call-form"),
+  firstName: document.querySelector("#first-name"),
+  destination: document.querySelector("#destination"),
+  instructions: document.querySelector("#instructions"),
+  useDefault: document.querySelector("#use-default"),
+  promptPreset: document.querySelector("#prompt-preset"),
+  promptCount: document.querySelector("#prompt-count"),
+  restorePrompt: document.querySelector("#restore-prompt"),
+  startCall: document.querySelector("#start-call"),
+  endCall: document.querySelector("#end-call"),
+  callsBody: document.querySelector("#calls-body"),
+  refreshCalls: document.querySelector("#refresh-calls"),
+  confirmationDialog: document.querySelector("#confirmation-dialog"),
+  toast: document.querySelector("#toast"),
+  transportStatus: document.querySelector("#transport-status"),
+  testModePill: document.querySelector("#test-mode-pill"),
+  providerSetting: document.querySelector("#provider-setting"),
+  elevenLabsNotice: document.querySelector("#elevenlabs-notice"),
+  elevenLabsSettings: document.querySelector("#elevenlabs-settings"),
+  elevenLabsOptionsStatus: document.querySelector(
+    "#elevenlabs-options-status",
+  ),
+  refreshElevenLabs: document.querySelector("#refresh-elevenlabs"),
+  elevenLabsVoice: document.querySelector("#elevenlabs-voice"),
+  elevenLabsLlm: document.querySelector("#elevenlabs-llm"),
+  elevenLabsFirstMessage: document.querySelector(
+    "#elevenlabs-first-message",
+  ),
+  elevenLabsKeywords: document.querySelector("#elevenlabs-keywords"),
+  elevenLabsSoftTimeout: document.querySelector(
+    "#elevenlabs-soft-timeout",
+  ),
+  elevenLabsStability: document.querySelector("#elevenlabs-stability"),
+  elevenLabsStabilityOutput: document.querySelector(
+    "#elevenlabs-stability-output",
+  ),
+  elevenLabsSimilarity: document.querySelector("#elevenlabs-similarity"),
+  elevenLabsSimilarityOutput: document.querySelector(
+    "#elevenlabs-similarity-output",
+  ),
+  elevenLabsSpeed: document.querySelector("#elevenlabs-speed"),
+  elevenLabsSpeedOutput: document.querySelector(
+    "#elevenlabs-speed-output",
+  ),
+  previewElevenLabsVoice: document.querySelector(
+    "#preview-elevenlabs-voice",
+  ),
+  elevenLabsPreviewAudio: document.querySelector(
+    "#elevenlabs-preview-audio",
+  ),
+  openAISettings: document.querySelectorAll("[data-openai-settings]"),
+  voiceSetting: document.querySelector("#voice-setting"),
+  modelSetting: document.querySelector("#model-setting"),
+  durationSetting: document.querySelector("#duration-setting"),
+  reasoningSetting: document.querySelector("#reasoning-setting"),
+  speedSetting: document.querySelector("#speed-setting"),
+  speedOutput: document.querySelector("#speed-output"),
+  noiseSetting: document.querySelector("#noise-setting"),
+  vadModeSetting: document.querySelector("#vad-mode-setting"),
+  vadThresholdSetting: document.querySelector("#vad-threshold-setting"),
+  vadThresholdOutput: document.querySelector("#vad-threshold-output"),
+  silenceSetting: document.querySelector("#silence-setting"),
+  silenceOutput: document.querySelector("#silence-output"),
+  prefixSetting: document.querySelector("#prefix-setting"),
+  prefixOutput: document.querySelector("#prefix-output"),
+  idleSetting: document.querySelector("#idle-setting"),
+  eagernessSetting: document.querySelector("#eagerness-setting"),
+  interruptSetting: document.querySelector("#interrupt-setting"),
+  serverVadSettings: document.querySelector("#server-vad-settings"),
+  semanticVadSettings: document.querySelector("#semantic-vad-settings"),
+  restoreSettings: document.querySelector("#restore-settings"),
+  currentCall: document.querySelector("#current-call"),
+  timeline: document.querySelector("#call-timeline"),
+};
+
+const state = {
+  config: null,
+  calls: [],
+  selectedCallSid: null,
+  pendingCallPayload: null,
+  toastTimer: null,
+  submitting: false,
+  elevenLabsOptions: null,
+  loadingElevenLabsOptions: false,
+};
+
+const presets = {
+  prospecting:
+    "Você é uma assistente comercial da LipePay. Conduza uma conversa breve, natural e cordial para entender se a pessoa tem interesse em conhecer a solução. Faça uma pergunta por vez, não pressione e respeite imediatamente qualquer recusa.",
+  qualification:
+    "Você é uma assistente de qualificação da LipePay. Entenda de forma objetiva o contexto da pessoa, a necessidade principal e o melhor momento para um contato humano. Não invente informações e faça no máximo três perguntas curtas.",
+  scheduling:
+    "Você é uma assistente de agendamento da LipePay. Confirme o interesse da pessoa em receber contato e pergunte qual período do dia é mais conveniente. Não confirme horários que não estejam disponíveis e explique que um atendente fará a confirmação final.",
+};
+
+const activeStatuses = new Set([
+  "queued",
+  "initiated",
+  "ringing",
+  "in-progress",
+]);
+
+const statusCopy = {
+  queued: ["Na fila", "active"],
+  initiated: ["Preparando", "active"],
+  ringing: ["Chamando", "active"],
+  "in-progress": ["Em andamento", "active"],
+  completed: ["Finalizada", "success"],
+  busy: ["Ocupado", "warning"],
+  "no-answer": ["Sem resposta", "warning"],
+  failed: ["Falhou", "error"],
+  canceled: ["Cancelada", "error"],
+};
+
+async function loadDashboard({ quiet = false } = {}) {
+  try {
+    const response = await fetch("/api/dashboard", {
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || "Não foi possível carregar o painel.");
+    }
+
+    const firstLoad = state.config === null;
+    state.config = data;
+    state.calls = data.calls;
+
+    if (firstLoad) {
+      hydrateConfiguration(data);
+    }
+
+    renderCalls();
+    renderSelectedCall();
+  } catch (error) {
+    if (!quiet) {
+      showToast(getErrorMessage(error), true);
+    }
+  }
+}
+
+function hydrateConfiguration(config) {
+  elements.transportStatus.textContent =
+    config.voiceTransport === "media-stream"
+      ? "Media Stream ativo"
+      : "SIP ativo";
+  elements.testModePill.hidden = !config.testMode;
+  elements.instructions.value = config.defaultInstructions;
+  updatePromptState();
+  hydrateProviders(config.providers);
+  hydrateCallSettings(config.callDefaults);
+
+  elements.destination.replaceChildren();
+  if (config.allowedDestinations.length === 0) {
+    elements.destination.append(
+      new Option("Nenhum número autorizado", ""),
+    );
+    elements.startCall.disabled = true;
+    return;
+  }
+
+  for (const destination of config.allowedDestinations) {
+    elements.destination.append(
+      new Option(maskDestination(destination), destination),
+    );
+  }
+}
+
+function hydrateProviders(providers) {
+  const elevenLabsOption = elements.providerSetting.querySelector(
+    'option[value="elevenlabs"]',
+  );
+  const available = providers?.elevenlabs?.available === true;
+  elevenLabsOption.disabled = !available;
+  elevenLabsOption.textContent = available
+    ? "ElevenLabs Agent"
+    : "ElevenLabs Agent — configurar .env";
+}
+
+function hydrateCallSettings(defaults) {
+  elements.providerSetting.value = defaults.provider || "openai";
+  elements.voiceSetting.value = defaults.voice;
+  elements.modelSetting.value = defaults.model;
+  elements.durationSetting.value = String(defaults.maxCallDurationSeconds);
+  elements.reasoningSetting.value = defaults.reasoningEffort;
+  elements.speedSetting.value = String(defaults.outputSpeed);
+  elements.noiseSetting.value = defaults.noiseReduction;
+  elements.elevenLabsStability.value = String(
+    defaults.elevenlabs?.stability ?? 0.5,
+  );
+  elements.elevenLabsSimilarity.value = String(
+    defaults.elevenlabs?.similarityBoost ?? 0.8,
+  );
+  elements.elevenLabsSpeed.value = String(
+    defaults.elevenlabs?.speed ?? 1,
+  );
+  elements.elevenLabsFirstMessage.value = "";
+  elements.elevenLabsKeywords.value = "";
+  elements.elevenLabsSoftTimeout.value = "";
+  elements.vadModeSetting.value = defaults.vad.type;
+  elements.interruptSetting.checked = defaults.vad.interruptResponse;
+
+  if (defaults.vad.type === "server_vad") {
+    elements.vadThresholdSetting.value = String(defaults.vad.threshold);
+    elements.silenceSetting.value = String(defaults.vad.silenceDurationMs);
+    elements.prefixSetting.value = String(defaults.vad.prefixPaddingMs);
+    elements.idleSetting.value = String(defaults.vad.idleTimeoutMs ?? 0);
+  } else {
+    elements.eagernessSetting.value = defaults.vad.eagerness;
+  }
+
+  updateSettingsDisplay();
+}
+
+function updateSettingsDisplay() {
+  const isOpenAI = elements.providerSetting.value === "openai";
+  const isServerVad = elements.vadModeSetting.value === "server_vad";
+  elements.elevenLabsNotice.hidden = isOpenAI;
+  elements.elevenLabsSettings.hidden = isOpenAI;
+  for (const setting of elements.openAISettings) {
+    setting.hidden = !isOpenAI;
+  }
+  if (isOpenAI) {
+    elements.serverVadSettings.hidden = !isServerVad;
+    elements.semanticVadSettings.hidden = isServerVad;
+  }
+  elements.speedOutput.textContent =
+    `${Number(elements.speedSetting.value).toFixed(2).replace(".", ",")}×`;
+  elements.vadThresholdOutput.textContent =
+    Number(elements.vadThresholdSetting.value)
+      .toFixed(2)
+      .replace(".", ",");
+  elements.silenceOutput.textContent =
+    `${elements.silenceSetting.value} ms`;
+  elements.prefixOutput.textContent =
+    `${elements.prefixSetting.value} ms`;
+  elements.elevenLabsStabilityOutput.textContent =
+    formatDecimal(elements.elevenLabsStability.value);
+  elements.elevenLabsSimilarityOutput.textContent =
+    formatDecimal(elements.elevenLabsSimilarity.value);
+  elements.elevenLabsSpeedOutput.textContent =
+    `${formatDecimal(elements.elevenLabsSpeed.value)}×`;
+}
+
+function collectCallSettings() {
+  const isServerVad = elements.vadModeSetting.value === "server_vad";
+  const isElevenLabs =
+    elements.providerSetting.value === "elevenlabs";
+  const firstMessage = elements.elevenLabsFirstMessage.value.trim();
+  const keywords = elements.elevenLabsKeywords.value
+    .split(",")
+    .map((keyword) => keyword.trim())
+    .filter(Boolean)
+    .slice(0, 20);
+  const softTimeoutMessage =
+    elements.elevenLabsSoftTimeout.value.trim();
+
+  return {
+    provider: elements.providerSetting.value,
+    voice: elements.voiceSetting.value,
+    model: elements.modelSetting.value,
+    maxCallDurationSeconds: Number(elements.durationSetting.value),
+    outputSpeed: Number(elements.speedSetting.value),
+    reasoningEffort: elements.reasoningSetting.value,
+    noiseReduction: elements.noiseSetting.value,
+    ...(isElevenLabs
+      ? {
+          elevenlabs: {
+            ...(elements.elevenLabsVoice.value
+              ? { voiceId: elements.elevenLabsVoice.value }
+              : {}),
+            ...(elements.elevenLabsLlm.value
+              ? { llm: elements.elevenLabsLlm.value }
+              : {}),
+            stability: Number(elements.elevenLabsStability.value),
+            speed: Number(elements.elevenLabsSpeed.value),
+            similarityBoost: Number(
+              elements.elevenLabsSimilarity.value,
+            ),
+            ...(firstMessage ? { firstMessage } : {}),
+            ...(keywords.length > 0 ? { keywords } : {}),
+            ...(softTimeoutMessage ? { softTimeoutMessage } : {}),
+          },
+        }
+      : {}),
+    vad: isServerVad
+      ? {
+          type: "server_vad",
+          threshold: Number(elements.vadThresholdSetting.value),
+          prefixPaddingMs: Number(elements.prefixSetting.value),
+          silenceDurationMs: Number(elements.silenceSetting.value),
+          idleTimeoutMs:
+            Number(elements.idleSetting.value) === 0
+              ? null
+              : Number(elements.idleSetting.value),
+          interruptResponse: elements.interruptSetting.checked,
+        }
+      : {
+          type: "semantic_vad",
+          eagerness: elements.eagernessSetting.value,
+          interruptResponse: elements.interruptSetting.checked,
+        },
+  };
+}
+
+async function loadElevenLabsOptions({ force = false } = {}) {
+  if (
+    state.loadingElevenLabsOptions ||
+    (!force && state.elevenLabsOptions !== null)
+  ) {
+    return;
+  }
+  if (state.config?.providers?.elevenlabs?.available !== true) {
+    return;
+  }
+
+  state.loadingElevenLabsOptions = true;
+  elements.refreshElevenLabs.disabled = true;
+  elements.elevenLabsOptionsStatus.textContent =
+    "Carregando vozes e modelos da sua conta...";
+
+  try {
+    const response = await fetch(
+      "/api/dashboard/elevenlabs/options",
+      {
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      },
+    );
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(formatApiError(result));
+    }
+
+    state.elevenLabsOptions = result;
+    populateElevenLabsVoices(result.voices, result.defaults.voiceId);
+    populateElevenLabsLlms(result.llms, result.defaults.llm);
+    applyElevenLabsDefaults(result.defaults);
+    elements.elevenLabsOptionsStatus.textContent =
+      `${result.voices.length} vozes disponíveis; as verificadas em português aparecem primeiro.`;
+  } catch (error) {
+    state.elevenLabsOptions = null;
+    elements.elevenLabsOptionsStatus.textContent =
+      "Não foi possível carregar as opções. Verifique Voices → Read na chave.";
+    showToast(getErrorMessage(error), true);
+  } finally {
+    state.loadingElevenLabsOptions = false;
+    elements.refreshElevenLabs.disabled = false;
+  }
+}
+
+function populateElevenLabsVoices(voices, defaultVoiceId) {
+  elements.elevenLabsVoice.replaceChildren();
+  if (!Array.isArray(voices) || voices.length === 0) {
+    elements.elevenLabsVoice.append(
+      new Option("Nenhuma voz disponível na conta", ""),
+    );
+    elements.elevenLabsVoice.disabled = true;
+    updateElevenLabsPreview();
+    return;
+  }
+
+  for (const voice of voices) {
+    const language = voice.verifiedPortuguese
+      ? voice.locale === "pt-BR"
+        ? "Português (Brasil)"
+        : "Português verificado"
+      : "Multilíngue";
+    const details = [language, voice.accent, voice.gender]
+      .filter(Boolean)
+      .join(" · ");
+    elements.elevenLabsVoice.append(
+      new Option(`${voice.name} — ${details}`, voice.id),
+    );
+  }
+  elements.elevenLabsVoice.disabled = false;
+  elements.elevenLabsVoice.value =
+    voices.some((voice) => voice.id === defaultVoiceId)
+      ? defaultVoiceId
+      : voices[0].id;
+  updateElevenLabsPreview();
+}
+
+function populateElevenLabsLlms(llms, defaultLlm) {
+  elements.elevenLabsLlm.replaceChildren();
+  if (!Array.isArray(llms) || llms.length === 0) {
+    elements.elevenLabsLlm.append(
+      new Option("Usar modelo padrão do Agent", ""),
+    );
+    elements.elevenLabsLlm.disabled = true;
+    return;
+  }
+
+  elements.elevenLabsLlm.append(
+    new Option("Usar modelo padrão do Agent", ""),
+  );
+  for (const model of llms) {
+    elements.elevenLabsLlm.append(
+      new Option(model.label, model.id),
+    );
+  }
+  elements.elevenLabsLlm.disabled = false;
+  elements.elevenLabsLlm.value =
+    llms.some((model) => model.id === defaultLlm) ? defaultLlm : "";
+}
+
+function applyElevenLabsDefaults(defaults) {
+  elements.elevenLabsStability.value = String(defaults.stability ?? 0.5);
+  elements.elevenLabsSimilarity.value = String(
+    defaults.similarityBoost ?? 0.8,
+  );
+  elements.elevenLabsSpeed.value = String(defaults.speed ?? 1);
+  updateSettingsDisplay();
+}
+
+async function toggleElevenLabsPreview() {
+  const audio = elements.elevenLabsPreviewAudio;
+  if (!audio.paused) {
+    audio.pause();
+    audio.currentTime = 0;
+    updateElevenLabsPreview();
+    return;
+  }
+
+  const voice = getSelectedElevenLabsVoice();
+  if (!voice?.previewUrl) return;
+  audio.src = voice.previewUrl;
+  try {
+    await audio.play();
+    elements.previewElevenLabsVoice.textContent = "■ Parar amostra";
+  } catch {
+    showToast("A amostra desta voz não pôde ser reproduzida.", true);
+    updateElevenLabsPreview();
+  }
+}
+
+function getSelectedElevenLabsVoice() {
+  return state.elevenLabsOptions?.voices?.find(
+    (voice) => voice.id === elements.elevenLabsVoice.value,
+  );
+}
+
+function updateElevenLabsPreview() {
+  const voice = getSelectedElevenLabsVoice();
+  elements.previewElevenLabsVoice.disabled = !voice?.previewUrl;
+  elements.previewElevenLabsVoice.textContent = "▶ Ouvir amostra";
+}
+
+function formatDecimal(value) {
+  return Number(value).toFixed(2).replace(".", ",");
+}
+
+function updatePromptState() {
+  const length = elements.instructions.value.length;
+  elements.promptCount.textContent =
+    `${length.toLocaleString("pt-BR")} / 12.000`;
+  elements.instructions.disabled = elements.useDefault.checked;
+}
+
+function restoreDefaultPrompt() {
+  if (!state.config) return;
+  elements.instructions.value = state.config.defaultInstructions;
+  elements.useDefault.checked = true;
+  elements.promptPreset.value = "default";
+  updatePromptState();
+}
+
+async function requestCallConfirmation(event) {
+  event.preventDefault();
+  if (state.submitting || !state.config) return;
+
+  const firstName = elements.firstName.value.trim();
+  const to = elements.destination.value;
+  const instructions = elements.instructions.value.trim();
+
+  if (!to) {
+    showToast("Selecione um telefone autorizado.", true);
+    return;
+  }
+  if (!elements.useDefault.checked && instructions.length < 40) {
+    showToast("O prompt personalizado precisa ter ao menos 40 caracteres.", true);
+    elements.instructions.focus();
+    return;
+  }
+
+  state.pendingCallPayload = {
+    to,
+    ...(firstName ? { firstName } : {}),
+    ...(!elements.useDefault.checked ? { instructions } : {}),
+    settings: collectCallSettings(),
+  };
+  elements.confirmationDialog.showModal();
+}
+
+async function handleDialogClose() {
+  if (
+    elements.confirmationDialog.returnValue !== "confirm" ||
+    state.pendingCallPayload === null
+  ) {
+    state.pendingCallPayload = null;
+    return;
+  }
+
+  const payload = state.pendingCallPayload;
+  state.pendingCallPayload = null;
+  await startCall(payload);
+}
+
+async function startCall(payload) {
+  setSubmitting(true);
+  try {
+    const response = await fetch("/api/dashboard/calls", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-LipePay-Dashboard": "local",
+      },
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(formatApiError(result));
+    }
+
+    state.selectedCallSid = result.callSid;
+    showToast("Ligação iniciada. Acompanhando o status em tempo real.");
+    await loadDashboard({ quiet: true });
+  } catch (error) {
+    showToast(getErrorMessage(error), true);
+  } finally {
+    setSubmitting(false);
+  }
+}
+
+async function endSelectedCall() {
+  if (!state.selectedCallSid || state.submitting) return;
+  setSubmitting(true);
+  try {
+    const response = await fetch(
+      `/api/dashboard/calls/${encodeURIComponent(state.selectedCallSid)}/end`,
+      {
+        method: "POST",
+        headers: { "X-LipePay-Dashboard": "local" },
+      },
+    );
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(formatApiError(result));
+    }
+    showToast("Ligação encerrada.");
+    await loadDashboard({ quiet: true });
+  } catch (error) {
+    showToast(getErrorMessage(error), true);
+  } finally {
+    setSubmitting(false);
+  }
+}
+
+function renderCalls() {
+  if (state.calls.length === 0) {
+    elements.callsBody.innerHTML =
+      '<tr class="empty-row"><td colspan="4">Nenhuma ligação nesta sessão.</td></tr>';
+    return;
+  }
+
+  if (
+    state.selectedCallSid === null ||
+    !state.calls.some((call) => call.callSid === state.selectedCallSid)
+  ) {
+    state.selectedCallSid = state.calls[0].callSid;
+  }
+
+  elements.callsBody.replaceChildren(
+    ...state.calls.slice(0, 6).map((call) => {
+      const row = document.createElement("tr");
+      const [label, tone] = getStatusMeta(call.status);
+      const name = call.firstName || "Contato";
+      row.innerHTML = `
+        <td>
+          <div class="contact-cell">
+            <span class="avatar">${escapeHtml(name.slice(0, 1).toUpperCase())}</span>
+            <div class="contact-copy">
+              <strong>${escapeHtml(name)}</strong>
+              <span>${escapeHtml(call.destination)}</span>
+            </div>
+          </div>
+        </td>
+        <td><span class="call-status ${tone}">${label}</span></td>
+        <td>${formatCallDuration(call)}</td>
+        <td><button class="row-action" type="button" aria-label="Acompanhar ${escapeHtml(name)}" title="Acompanhar chamada">›</button></td>
+      `;
+      row.querySelector("button").addEventListener("click", () => {
+        state.selectedCallSid = call.callSid;
+        renderSelectedCall();
+      });
+      return row;
+    }),
+  );
+}
+
+function renderSelectedCall() {
+  const call = state.calls.find(
+    (item) => item.callSid === state.selectedCallSid,
+  );
+  const steps = [...elements.timeline.querySelectorAll(".timeline-step")];
+  const lines = [...elements.timeline.querySelectorAll(".timeline-line")];
+
+  for (const step of steps) {
+    step.classList.remove("complete", "current");
+    step.querySelector("small").textContent = "Aguardando início";
+  }
+  for (const line of lines) line.classList.remove("complete");
+
+  if (!call) {
+    elements.currentCall.innerHTML =
+      "<span>Nenhuma chamada selecionada</span><strong>Pronto para o primeiro teste</strong>";
+    elements.endCall.hidden = true;
+    return;
+  }
+
+  const stage = getCallStage(call.status);
+  const currentIndex = stage === "done" ? 2 : stage;
+
+  steps.forEach((step, index) => {
+    if (stage === "done" || index < currentIndex) {
+      step.classList.add("complete");
+      step.querySelector("small").textContent = "Concluído";
+    } else if (index === currentIndex) {
+      step.classList.add("current");
+      step.querySelector("small").textContent = "Agora";
+    }
+  });
+  lines.forEach((line, index) => {
+    if (stage === "done" || index < currentIndex) {
+      line.classList.add("complete");
+    }
+  });
+
+  const [statusLabel] = getStatusMeta(call.status);
+  elements.currentCall.innerHTML = `
+    <span>${escapeHtml(call.firstName || "Contato")} · ${escapeHtml(call.destination)}</span>
+    <strong>${escapeHtml(statusLabel)} · ${escapeHtml(shortSid(call.callSid))}</strong>
+  `;
+  elements.endCall.hidden = !activeStatuses.has(call.status);
+}
+
+function getCallStage(status) {
+  if (status === "queued" || status === "initiated") return 0;
+  if (status === "ringing") return 1;
+  if (status === "in-progress") return 2;
+  return "done";
+}
+
+function getStatusMeta(status) {
+  return statusCopy[status] || [capitalize(status), "warning"];
+}
+
+function setSubmitting(value) {
+  state.submitting = value;
+  elements.startCall.disabled = value;
+  elements.endCall.disabled = value;
+  elements.startCall.querySelector("span:last-child").textContent = value
+    ? "Processando..."
+    : "Iniciar ligação";
+}
+
+function formatCallDuration(call) {
+  if (typeof call.durationSeconds === "number") {
+    return formatDuration(call.durationSeconds);
+  }
+  if (activeStatuses.has(call.status)) {
+    return "Ao vivo";
+  }
+  return "—";
+}
+
+function formatDuration(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes === 0) return `${seconds}s`;
+  if (seconds === 0) return `${minutes} min`;
+  return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+}
+
+function maskDestination(value) {
+  return value.length > 7
+    ? `${value.slice(0, 3)} •••••• ${value.slice(-4)}`
+    : value;
+}
+
+function shortSid(value) {
+  return `${value.slice(0, 6)}…${value.slice(-4)}`;
+}
+
+function capitalize(value) {
+  if (!value) return "—";
+  return value.slice(0, 1).toUpperCase() + value.slice(1);
+}
+
+function formatApiError(result) {
+  if (Array.isArray(result.issues) && result.issues.length > 0) {
+    return result.issues.map((issue) => issue.message).join(" ");
+  }
+  return result.error || "A solicitação não pôde ser concluída.";
+}
+
+function getErrorMessage(error) {
+  return error instanceof Error
+    ? error.message
+    : "Ocorreu um erro inesperado.";
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function showToast(message, isError = false) {
+  window.clearTimeout(state.toastTimer);
+  elements.toast.textContent = message;
+  elements.toast.classList.toggle("error", isError);
+  elements.toast.classList.add("visible");
+  state.toastTimer = window.setTimeout(() => {
+    elements.toast.classList.remove("visible");
+  }, 4200);
+}
+
+elements.form.addEventListener("submit", requestCallConfirmation);
+elements.confirmationDialog.addEventListener("close", handleDialogClose);
+elements.endCall.addEventListener("click", endSelectedCall);
+elements.refreshCalls.addEventListener("click", () => loadDashboard());
+elements.restorePrompt.addEventListener("click", restoreDefaultPrompt);
+elements.restoreSettings.addEventListener("click", () => {
+  if (state.config) {
+    hydrateCallSettings(state.config.callDefaults);
+    showToast("Configurações restauradas para os padrões do servidor.");
+  }
+});
+elements.useDefault.addEventListener("change", updatePromptState);
+elements.instructions.addEventListener("input", () => {
+  elements.useDefault.checked = false;
+  updatePromptState();
+});
+elements.promptPreset.addEventListener("change", () => {
+  const preset = elements.promptPreset.value;
+  if (preset === "default") {
+    restoreDefaultPrompt();
+    return;
+  }
+  elements.instructions.value = presets[preset];
+  elements.useDefault.checked = false;
+  updatePromptState();
+});
+elements.providerSetting.addEventListener("change", () => {
+  updateSettingsDisplay();
+  if (elements.providerSetting.value === "elevenlabs") {
+    loadElevenLabsOptions();
+  }
+});
+elements.refreshElevenLabs.addEventListener("click", () =>
+  loadElevenLabsOptions({ force: true }),
+);
+elements.elevenLabsVoice.addEventListener(
+  "change",
+  updateElevenLabsPreview,
+);
+elements.previewElevenLabsVoice.addEventListener(
+  "click",
+  toggleElevenLabsPreview,
+);
+elements.elevenLabsPreviewAudio.addEventListener(
+  "ended",
+  updateElevenLabsPreview,
+);
+elements.elevenLabsStability.addEventListener(
+  "input",
+  updateSettingsDisplay,
+);
+elements.elevenLabsSimilarity.addEventListener(
+  "input",
+  updateSettingsDisplay,
+);
+elements.elevenLabsSpeed.addEventListener(
+  "input",
+  updateSettingsDisplay,
+);
+elements.vadModeSetting.addEventListener("change", updateSettingsDisplay);
+elements.speedSetting.addEventListener("input", updateSettingsDisplay);
+elements.vadThresholdSetting.addEventListener(
+  "input",
+  updateSettingsDisplay,
+);
+elements.silenceSetting.addEventListener("input", updateSettingsDisplay);
+elements.prefixSetting.addEventListener("input", updateSettingsDisplay);
+
+loadDashboard();
+window.setInterval(() => loadDashboard({ quiet: true }), 2000);

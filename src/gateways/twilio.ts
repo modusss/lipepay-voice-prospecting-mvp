@@ -34,6 +34,17 @@ export class TwilioGateway implements TelephonyGateway {
     };
   }
 
+  async endCall(callSid: string): Promise<CreatedTwilioCall> {
+    const call = await this.#client.calls(callSid).update({
+      status: "completed",
+    });
+
+    return {
+      sid: call.sid,
+      status: call.status,
+    };
+  }
+
   validateWebhook(
     signature: string,
     url: string,

@@ -1,6 +1,6 @@
 # LipePay Voice Prospecting MVP
 
-Serviço experimental para iniciar uma chamada pela Twilio e conectar a pessoa atendida diretamente a um agente de voz do OpenAI Realtime por SIP TLS.
+Serviço experimental para iniciar uma chamada pela Twilio e conectar a pessoa atendida a um agente de voz do OpenAI Realtime ou do ElevenLabs. O provedor é selecionado por chamada no dashboard. Para OpenAI, o transporte padrão usa Media Streams bidirecional; SIP TLS permanece disponível como alternativa.
 
 O objetivo desta primeira versão é validar qualidade, latência e fluxo de conversa usando somente números autorizados. Não use este MVP para campanhas ou pacientes reais antes da revisão de consentimento, LGPD, identificação da chamada e regras da Anatel.
 
@@ -16,25 +16,26 @@ Twilio liga para o número autorizado
 Pessoa atende
       |
       v
-Twilio <Dial><Sip> --> sip:proj_...@sip.api.openai.com (TLS)
-                              |
-                              v
-                 POST /openai/webhook
-                              |
-                              v
-                 serviço aceita a sessão
-                              |
-                              v
-                 agente inicia a conversa
+Twilio <Connect><Stream> --> wss://SEU-DOMINIO/twilio/media-stream
+                                      |
+                                      v
+                           serviço encaminha áudio PCMU
+                                      |
+                                      v
+                         OpenAI Realtime WebSocket
+                                      |
+                                      v
+                           agente inicia a conversa
 ```
 
-Não há transcodificação de áudio no nosso servidor. Twilio e OpenAI trocam SIP/RTP diretamente; o serviço cuida do controle da chamada e dos webhooks.
+Twilio e OpenAI usam PCMU/μ-law a 8 kHz, portanto o serviço encaminha os blocos Base64 nos dois sentidos sem transcodificação. Defina `VOICE_TRANSPORT=sip` para retornar ao fluxo SIP direto.
 
 ## Pré-requisitos
 
 - Node.js 22 ou superior.
 - Conta Twilio com saldo, número habilitado para voz e permissão de chamadas para o Brasil.
 - Projeto OpenAI com acesso ao Realtime.
+- Opcionalmente, conta ElevenLabs com um ElevenLabs Agent configurado.
 - Um endereço HTTPS público para os webhooks. Durante o desenvolvimento, pode ser um túnel ngrok.
 
 ## Instalação
@@ -47,13 +48,39 @@ cp .env.example .env
 Preencha o `.env`. Para o primeiro teste:
 
 - Mantenha `TEST_MODE=true`.
+- Use `VOICE_TRANSPORT=media-stream` para evitar a dependência do ingresso SIP.
 - Coloque somente o seu telefone em `TEST_DESTINATION_ALLOWLIST`.
 - Mantenha `MAX_CALL_DURATION_SECONDS=180` no primeiro teste.
 - Use números no formato E.164: `+55`, DDD e número.
 - Gere um `INTERNAL_API_TOKEN` longo e aleatório.
 - Não coloque diagnósticos, tratamentos ou dados clínicos no prompt.
 
-## Webhook da OpenAI
+### Habilitar ElevenLabs
+
+Crie um ElevenLabs Agent e configure nele:
+
+- formato de entrada `μ-law 8000 Hz`;
+- formato de saída `μ-law 8000 Hz`;
+- idioma português;
+- autorização e overrides de **System prompt** e **First message**.
+- overrides de **Language**, **Voice ID**, **LLM**, **Stability**,
+  **Speed** e **Similarity boost**;
+
+Na chave da API, mantenha as restrições e libere:
+
+- **ElevenAgents → Write**;
+- **Voices → Read**.
+
+Depois, adicione ao `.env`:
+
+```text
+ELEVENLABS_API_KEY=sua-chave
+ELEVENLABS_AGENT_ID=agent_xxxxx
+```
+
+Reinicie o servidor. A opção **ElevenLabs Agent** ficará disponível no seletor de provedor. A chave nunca é enviada ao navegador.
+
+## Webhook da OpenAI para o modo SIP
 
 No painel do projeto OpenAI:
 
@@ -90,6 +117,35 @@ Healthcheck:
 curl http://localhost:3000/health
 ```
 
+## Dashboard local
+
+Com o servidor em execução, abra:
+
+```text
+http://localhost:3000/dashboard
+```
+
+O dashboard permite:
+
+- selecionar um número da allowlist;
+- alternar por chamada entre OpenAI Realtime e ElevenLabs Agent;
+- no ElevenLabs, carregar vozes da conta com as verificadas em português
+  primeiro e reproduzir suas amostras;
+- ajustar por chamada voz, LLM, primeira mensagem, estabilidade,
+  similaridade, velocidade, palavras importantes para reconhecimento e
+  mensagem durante espera;
+- informar o nome do contato;
+- usar o prompt padrão ou escrever instruções exclusivas para a chamada;
+- escolher voz, modelo, duração, velocidade e esforço de raciocínio;
+- alternar entre Server VAD e Semantic VAD;
+- ajustar sensibilidade, pausa, áudio anterior, interrupções e tempo ocioso;
+- ativar redução de ruído conforme o tipo de microfone;
+- iniciar e encerrar uma ligação;
+- acompanhar o status e o histórico recente da sessão;
+- consultar modelo, voz, VAD e duração máxima ativos.
+
+Por segurança, o dashboard e suas ações aceitam somente conexões locais. As chaves e o `INTERNAL_API_TOKEN` nunca são enviados ao navegador. O histórico fica apenas na memória e é apagado quando o servidor reinicia.
+
 ## Fazer a primeira chamada
 
 O número precisa estar em `TEST_DESTINATION_ALLOWLIST`.
@@ -115,7 +171,7 @@ Resposta esperada:
 }
 ```
 
-Quando a pessoa atender, a Twilio solicitará o TwiML ao serviço, abrirá a chamada SIP para o OpenAI e o agente fará a saudação inicial.
+Quando a pessoa atender, a Twilio solicitará o TwiML. No modo OpenAI, abrirá um WebSocket bidirecional com este serviço; no modo ElevenLabs, o servidor registrará a chamada na API oficial do ElevenLabs e devolverá o TwiML de conexão do agente.
 
 ## Comandos
 
@@ -133,8 +189,10 @@ npm run check
 - Duração máxima configurável, limitada a 15 minutos.
 - Token interno para iniciar chamadas.
 - Verificação de assinatura dos webhooks Twilio.
+- Verificação de assinatura do upgrade WebSocket da Twilio.
 - Verificação de assinatura dos webhooks OpenAI.
-- SIP sobre TLS entre Twilio e OpenAI.
+- WSS nos dois trechos do Media Stream.
+- SIP sobre TLS disponível como transporte opcional.
 - Segredos somente por variáveis de ambiente.
 - Logs sem telefone, nome ou conteúdo da conversa.
 - Deduplicação básica de webhooks OpenAI.
@@ -142,9 +200,10 @@ npm run check
 ## Limitações intencionais do MVP
 
 - Contexto de leads fica apenas em memória e é perdido ao reiniciar.
-- Ainda não há banco, painel, fila, agendamento ou retentativas.
+- Ainda não há banco, fila, agendamento ou retentativas.
 - Ainda não há transferência para humano.
 - Ainda não persistimos transcrição nem gravação.
+- O Media Stream passa pelo processo Node local; produção precisa de observabilidade, limites de conexão e implantação resiliente.
 - O controle de consentimento e opt-out ainda não foi implementado.
 - O endpoint interno usa um token único; produção deve usar autenticação do LipePay.
 
@@ -160,7 +219,13 @@ npm run check
 
 ## Referências
 
+- [OpenAI Realtime API com WebSocket](https://developers.openai.com/api/docs/guides/realtime-websocket)
+- [OpenAI Realtime conversations](https://developers.openai.com/api/docs/guides/realtime-conversations)
 - [OpenAI Realtime API com SIP](https://developers.openai.com/api/docs/guides/realtime-sip)
 - [OpenAI Webhooks](https://developers.openai.com/api/docs/guides/webhooks)
+- [Twilio Media Streams](https://www.twilio.com/docs/voice/media-streams)
+- [Twilio Media Streams WebSocket messages](https://www.twilio.com/docs/voice/media-streams/websocket-messages)
 - [Twilio TwiML `<Sip>`](https://www.twilio.com/docs/voice/twiml/sip)
 - [Twilio Call Resource](https://www.twilio.com/docs/voice/api/call-resource)
+- [ElevenLabs: registrar chamadas Twilio](https://elevenlabs.io/docs/eleven-agents/phone-numbers/twilio-integration/register-call)
+- [ElevenLabs Agent WebSocket](https://elevenlabs.io/docs/eleven-agents/api-reference/eleven-agents/websocket)

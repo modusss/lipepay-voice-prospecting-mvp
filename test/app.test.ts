@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import type { AppConfig } from "../src/config.js";
 import type {
+  ElevenLabsGateway,
   RealtimeGateway,
   TelephonyGateway,
 } from "../src/contracts.js";
+import { LeadContextStore } from "../src/domain.js";
 
 function createConfig(
   overrides: Partial<AppConfig> = {},
@@ -15,6 +17,7 @@ function createConfig(
     publicBaseUrl: "https://voice.example.test",
     internalApiToken: "internal-token-with-at-least-24-characters",
     maxCallDurationSeconds: 180,
+    voiceTransport: "media-stream",
     testMode: true,
     testDestinationAllowlist: new Set(["+5571999999999"]),
     twilio: {
@@ -28,6 +31,7 @@ function createConfig(
       projectId: "proj_test123",
       webhookSecret: "whsec_test123456789",
       realtimeModel: "gpt-realtime-2.1",
+      vadThreshold: 0.65,
       voice: "marin",
       instructions:
         "Você é uma assistente virtual de teste e deve falar em português.",
@@ -42,6 +46,10 @@ function createTelephonyMock(): TelephonyGateway {
       sid: "CA123",
       status: "queued",
     }),
+    endCall: vi.fn().mockResolvedValue({
+      sid: `CA${"1".repeat(32)}`,
+      status: "completed",
+    }),
     validateWebhook: vi.fn().mockReturnValue(true),
   };
 }
@@ -53,6 +61,57 @@ function createRealtimeMock(
     unwrapWebhook: vi.fn().mockResolvedValue(event),
     acceptCall: vi.fn().mockResolvedValue(undefined),
     startGreeting: vi.fn(),
+  };
+}
+
+function createElevenLabsMock(): ElevenLabsGateway {
+  return {
+    registerTwilioCall: vi
+      .fn()
+      .mockResolvedValue(
+        '<?xml version="1.0" encoding="UTF-8"?><Response><Connect><Stream url="wss://elevenlabs.example.test"/></Connect></Response>',
+      ),
+    getOptions: vi.fn().mockResolvedValue({
+      voices: [
+        {
+          id: "voice_ptbr",
+          name: "Voz Brasil",
+          locale: "pt-BR",
+          previewUrl: "https://audio.example.test/voz.mp3",
+          verifiedPortuguese: true,
+        },
+      ],
+      llms: [{ id: "gpt-5-mini", label: "GPT 5 Mini" }],
+      defaults: {
+        voiceId: "voice_ptbr",
+        llm: "gpt-5-mini",
+        stability: 0.55,
+        speed: 0.95,
+        similarityBoost: 0.85,
+      },
+    }),
+  };
+}
+
+function createCallSettings(
+  provider: "openai" | "elevenlabs" = "openai",
+) {
+  return {
+    provider,
+    voice: "marin",
+    model: "gpt-realtime-2.1",
+    maxCallDurationSeconds: 180,
+    outputSpeed: 1,
+    reasoningEffort: "auto",
+    noiseReduction: "off",
+    vad: {
+      type: "server_vad",
+      threshold: 0.65,
+      prefixPaddingMs: 300,
+      silenceDurationMs: 500,
+      idleTimeoutMs: null,
+      interruptResponse: true,
+    },
   };
 }
 
@@ -71,6 +130,320 @@ describe("voice prospecting app", () => {
       ok: true,
       service: "lipepay-voice-prospecting-mvp",
       testMode: true,
+      voiceTransport: "media-stream",
+    });
+  });
+
+  it("serve o dashboard somente no acesso local", async () => {
+    const config = createConfig();
+    const app = createApp({
+      config,
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+    });
+
+    const localResponse = await request(app).get("/dashboard");
+    const forwardedResponse = await request(app)
+      .get("/dashboard")
+      .set("X-Forwarded-For", "203.0.113.10");
+
+    expect(localResponse.status).toBe(200);
+    expect(localResponse.text).toContain("Dashboard de ligações");
+    expect(localResponse.text).not.toContain(config.internalApiToken);
+    expect(localResponse.text).not.toContain(config.openai.apiKey);
+    expect(forwardedResponse.status).toBe(403);
+  });
+
+  it("evita cache incompatível dos recursos do dashboard", async () => {
+    const app = createApp({
+      config: createConfig(),
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+    });
+
+    const dashboardResponse = await request(app).get("/dashboard");
+    const scriptResponse = await request(app).get(
+      "/dashboard-assets/dashboard.js?v=20260729-5",
+    );
+
+    expect(dashboardResponse.status).toBe(200);
+    expect(dashboardResponse.text).toContain(
+      "/dashboard-assets/dashboard.js?v=20260729-5",
+    );
+    expect(scriptResponse.status).toBe(200);
+    expect(scriptResponse.headers["cache-control"]).toContain("no-store");
+  });
+
+  it("expõe configuração segura para o dashboard local", async () => {
+    const config = createConfig();
+    const app = createApp({
+      config,
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+    });
+
+    const response = await request(app).get("/api/dashboard");
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      ok: true,
+      testMode: true,
+      voiceTransport: "media-stream",
+      providers: {
+        openai: { available: true },
+        elevenlabs: { available: false },
+      },
+      realtimeModel: "gpt-realtime-2.1",
+      voice: "marin",
+      vadThreshold: 0.65,
+      maxCallDurationSeconds: 180,
+      callDefaults: {
+        provider: "openai",
+        voice: "marin",
+        model: "gpt-realtime-2.1",
+        maxCallDurationSeconds: 180,
+        outputSpeed: 1,
+        reasoningEffort: "auto",
+        noiseReduction: "off",
+        elevenlabs: {
+          stability: 0.5,
+          speed: 1,
+          similarityBoost: 0.8,
+        },
+        vad: {
+          type: "server_vad",
+          threshold: 0.65,
+          prefixPaddingMs: 300,
+          silenceDurationMs: 500,
+          idleTimeoutMs: null,
+          interruptResponse: true,
+        },
+      },
+      allowedDestinations: ["+5571999999999"],
+      calls: [],
+    });
+    expect(JSON.stringify(response.body)).not.toContain(
+      config.internalApiToken,
+    );
+    expect(JSON.stringify(response.body)).not.toContain(
+      config.openai.apiKey,
+    );
+  });
+
+  it("cria uma chamada pelo dashboard com prompt exclusivo", async () => {
+    const config = createConfig();
+    const telephony = createTelephonyMock();
+    const leadStore = new LeadContextStore();
+    const app = createApp({
+      config,
+      telephony,
+      realtime: createRealtimeMock(),
+      leadStore,
+    });
+    const instructions =
+      "Converse de forma natural e faça somente uma pergunta por vez durante este teste.";
+    const settings = {
+      provider: "openai",
+      voice: "cedar",
+      model: "gpt-realtime-2.1-mini",
+      maxCallDurationSeconds: 300,
+      outputSpeed: 0.9,
+      reasoningEffort: "low",
+      noiseReduction: "near_field",
+      vad: {
+        type: "semantic_vad",
+        eagerness: "low",
+        interruptResponse: false,
+      },
+    };
+
+    const response = await request(app)
+      .post("/api/dashboard/calls")
+      .set("X-LipePay-Dashboard", "local")
+      .send({
+        to: "+5571999999999",
+        firstName: "Fillype",
+        instructions,
+        settings,
+      });
+
+    expect(response.status).toBe(202);
+    expect(leadStore.get(response.body.leadId)).toMatchObject({
+      firstName: "Fillype",
+      instructions,
+      settings,
+    });
+    expect(telephony.createCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timeLimitSeconds: 300,
+      }),
+    );
+
+    const dashboard = await request(app).get("/api/dashboard");
+    expect(dashboard.body.calls).toEqual([
+      expect.objectContaining({
+        callSid: "CA123",
+        firstName: "Fillype",
+        destination: "+55 •••••• 9999",
+        status: "queued",
+      }),
+    ]);
+  });
+
+  it("não inicia ElevenLabs antes das credenciais serem configuradas", async () => {
+    const telephony = createTelephonyMock();
+    const app = createApp({
+      config: createConfig(),
+      telephony,
+      realtime: createRealtimeMock(),
+    });
+
+    const response = await request(app)
+      .post("/api/dashboard/calls")
+      .set("X-LipePay-Dashboard", "local")
+      .send({
+        to: "+5571999999999",
+        settings: createCallSettings("elevenlabs"),
+      });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toEqual({
+      error: "ElevenLabs ainda não está configurado no servidor.",
+    });
+    expect(telephony.createCall).not.toHaveBeenCalled();
+  });
+
+  it("alterna a chamada para o ElevenLabs e envia o prompt ao agente", async () => {
+    const config = createConfig({
+      elevenLabs: {
+        apiKey: "elevenlabs-api-key-for-tests",
+        agentId: "agent_test123",
+      },
+    });
+    const elevenLabs = createElevenLabsMock();
+    const app = createApp({
+      config,
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+      elevenLabs,
+    });
+    const instructions =
+      "Atenda em português e faça uma pergunta curta por vez nesta chamada de validação.";
+    const firstMessage =
+      "Olá, Fillype. Aqui é a assistente virtual da LipePay.";
+
+    const callResponse = await request(app)
+      .post("/api/dashboard/calls")
+      .set("X-LipePay-Dashboard", "local")
+      .send({
+        to: "+5571999999999",
+        leadId: "lead-elevenlabs",
+        firstName: "Fillype",
+        instructions,
+        settings: {
+          ...createCallSettings("elevenlabs"),
+          elevenlabs: {
+            voiceId: "voice_ptbr",
+            llm: "gpt-5-mini",
+            stability: 0.55,
+            speed: 0.95,
+            similarityBoost: 0.85,
+            firstMessage,
+            keywords: ["LipePay", "LPOticas"],
+            softTimeoutMessage: "Entendi, deixe-me verificar.",
+          },
+        },
+      });
+    const twimlResponse = await request(app)
+      .post("/twilio/connect-agent?leadId=lead-elevenlabs")
+      .type("form")
+      .send({
+        From: "+557130000000",
+        To: "+5571999999999",
+        CallSid: "CA123",
+      });
+
+    expect(callResponse.status).toBe(202);
+    expect(twimlResponse.status).toBe(200);
+    expect(twimlResponse.type).toContain("text/xml");
+    expect(twimlResponse.text).toContain(
+      "wss://elevenlabs.example.test",
+    );
+    expect(elevenLabs.registerTwilioCall).toHaveBeenCalledWith({
+      from: "+557130000000",
+      to: "+5571999999999",
+      instructions: expect.stringContaining(instructions),
+      firstMessage,
+      settings: {
+        voiceId: "voice_ptbr",
+        llm: "gpt-5-mini",
+        stability: 0.55,
+        speed: 0.95,
+        similarityBoost: 0.85,
+        keywords: ["LipePay", "LPOticas"],
+        softTimeoutMessage: "Entendi, deixe-me verificar.",
+      },
+    });
+
+    const dashboard = await request(app).get("/api/dashboard");
+    const options = await request(app).get(
+      "/api/dashboard/elevenlabs/options",
+    );
+    expect(dashboard.body.providers.elevenlabs.available).toBe(true);
+    expect(options.status).toBe(200);
+    expect(options.body).toMatchObject({
+      ok: true,
+      voices: [
+        {
+          id: "voice_ptbr",
+          name: "Voz Brasil",
+          locale: "pt-BR",
+          verifiedPortuguese: true,
+        },
+      ],
+      defaults: {
+        voiceId: "voice_ptbr",
+        stability: 0.55,
+      },
+    });
+    expect(JSON.stringify(options.body)).not.toContain(
+      config.elevenLabs?.apiKey,
+    );
+  });
+
+  it("exige cabeçalho local nas ações mutáveis do dashboard", async () => {
+    const app = createApp({
+      config: createConfig(),
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+    });
+
+    const response = await request(app)
+      .post("/api/dashboard/calls")
+      .send({ to: "+5571999999999" });
+
+    expect(response.status).toBe(403);
+    expect(response.body).toEqual({ error: "Origem não autorizada." });
+  });
+
+  it("encerra uma chamada ativa pelo dashboard", async () => {
+    const telephony = createTelephonyMock();
+    const app = createApp({
+      config: createConfig(),
+      telephony,
+      realtime: createRealtimeMock(),
+    });
+    const callSid = `CA${"1".repeat(32)}`;
+
+    const response = await request(app)
+      .post(`/api/dashboard/calls/${callSid}/end`)
+      .set("X-LipePay-Dashboard", "local");
+
+    expect(response.status).toBe(200);
+    expect(telephony.endCall).toHaveBeenCalledWith(callSid);
+    expect(response.body).toEqual({
+      callSid,
+      status: "completed",
     });
   });
 
@@ -132,14 +505,14 @@ describe("voice prospecting app", () => {
       to: "+5571999999999",
       from: "+557130000000",
       twimlUrl:
-        "https://voice.example.test/twilio/connect-openai?leadId=lead-test",
+        "https://voice.example.test/twilio/connect-agent?leadId=lead-test",
       statusCallbackUrl:
         "https://voice.example.test/twilio/call-status",
       timeLimitSeconds: 180,
     });
   });
 
-  it("gera TwiML com SIP TLS para o projeto OpenAI", async () => {
+  it("gera TwiML com Media Stream bidirecional", async () => {
     const config = createConfig();
     const telephony = createTelephonyMock();
     const app = createApp({
@@ -157,16 +530,90 @@ describe("voice prospecting app", () => {
       });
 
     const response = await request(app)
-      .post("/twilio/connect-openai?leadId=lead-sip")
+      .post("/twilio/connect-agent?leadId=lead-sip")
+      .type("form")
+      .send({ CallSid: "CA123" });
+
+    expect(response.status).toBe(200);
+    expect(response.type).toContain("text/xml");
+    expect(response.text).toContain("<Connect>");
+    expect(response.text).toContain(
+      'url="wss://voice.example.test/twilio/media-stream"',
+    );
+    expect(response.text).toContain(
+      '<Parameter name="leadId" value="lead-sip"/>',
+    );
+    expect(response.text).toContain("<Hangup/>");
+    expect(response.text).not.toContain("<Sip>");
+  });
+
+  it("mantém SIP TLS como transporte opcional", async () => {
+    const config = createConfig({ voiceTransport: "sip" });
+    const telephony = createTelephonyMock();
+    const app = createApp({
+      config,
+      telephony,
+      realtime: createRealtimeMock(),
+    });
+
+    await request(app)
+      .post("/api/calls")
+      .set("Authorization", `Bearer ${config.internalApiToken}`)
+      .send({
+        to: "+5571999999999",
+        leadId: "lead-sip",
+      });
+
+    const response = await request(app)
+      .post("/twilio/connect-agent?leadId=lead-sip")
       .type("form")
       .send({ CallSid: "CA123" });
 
     expect(response.status).toBe(200);
     expect(response.type).toContain("text/xml");
     expect(response.text).toContain(
-      "sip:proj_test123@sip.api.openai.com;transport=tls;region=br1",
+      "sip:proj_test123@sip.api.openai.com;transport=tls",
     );
     expect(response.text).toContain("x-lead-id=lead-sip");
+    expect(response.text).toContain(
+      "Olá. Estamos conectando você ao assistente da LipePay.",
+    );
+    expect(response.text).toContain(
+      'action="https://voice.example.test/twilio/dial-status"',
+    );
+  });
+
+  it("registra o resultado da ponte SIP e encerra a chamada", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const app = createApp({
+      config: createConfig(),
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+    });
+
+    const response = await request(app)
+      .post("/twilio/dial-status")
+      .type("form")
+      .send({
+        CallSid: "CAparent",
+        DialCallSid: "CAchild",
+        DialCallStatus: "failed",
+        DialSipResponseCode: "487",
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.type).toContain("text/xml");
+    expect(response.text).toContain("<Hangup/>");
+    expect(info).toHaveBeenCalledWith(
+      "Resultado da ponte SIP Twilio/OpenAI.",
+      {
+        parentCallSid: "CAparent",
+        childCallSid: "CAchild",
+        dialCallStatus: "failed",
+        sipResponseCode: "487",
+      },
+    );
+    info.mockRestore();
   });
 
   it("aceita o webhook Realtime e dispara a saudação", async () => {

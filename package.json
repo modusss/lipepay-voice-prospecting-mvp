@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "MVP de chamadas Twilio conectadas ao OpenAI Realtime por SIP.",
+  "description": "MVP de chamadas Twilio conectadas ao OpenAI Realtime por Media Streams ou SIP.",
   "engines": {
     "node": ">=22"
   },

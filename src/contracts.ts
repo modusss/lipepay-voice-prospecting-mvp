@@ -13,6 +13,7 @@ export type CreatedTwilioCall = {
 
 export interface TelephonyGateway {
   createCall(input: CreateTwilioCallInput): Promise<CreatedTwilioCall>;
+  endCall(callSid: string): Promise<CreatedTwilioCall>;
   validateWebhook(
     signature: string,
     url: string,
@@ -20,10 +21,59 @@ export interface TelephonyGateway {
   ): boolean;
 }
 
+export type RegisterElevenLabsCallInput = {
+  from: string;
+  to: string;
+  instructions: string;
+  firstMessage: string;
+  settings?: {
+    voiceId?: string;
+    llm?: string;
+    stability?: number;
+    speed?: number;
+    similarityBoost?: number;
+    keywords?: string[];
+    softTimeoutMessage?: string;
+  };
+};
+
+export type ElevenLabsVoiceOption = {
+  id: string;
+  name: string;
+  accent?: string;
+  gender?: string;
+  locale?: string;
+  previewUrl?: string;
+  verifiedPortuguese: boolean;
+};
+
+export type ElevenLabsOptions = {
+  voices: ElevenLabsVoiceOption[];
+  llms: Array<{
+    id: string;
+    label: string;
+  }>;
+  defaults: {
+    voiceId?: string;
+    llm?: string;
+    stability: number;
+    speed: number;
+    similarityBoost: number;
+  };
+};
+
+export interface ElevenLabsGateway {
+  registerTwilioCall(
+    input: RegisterElevenLabsCallInput,
+  ): Promise<string>;
+  getOptions(): Promise<ElevenLabsOptions>;
+}
+
 export type AcceptRealtimeCallInput = {
   model: string;
   voice: string;
   instructions: string;
+  settings?: CallSettings;
 };
 
 export interface RealtimeGateway {
@@ -37,3 +87,4 @@ export interface RealtimeGateway {
   ): Promise<void>;
   startGreeting(callId: string, instructions: string): void;
 }
+import type { CallSettings } from "./domain.js";
