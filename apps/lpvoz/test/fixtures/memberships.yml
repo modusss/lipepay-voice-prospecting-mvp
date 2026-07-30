@@ -1,0 +1,10 @@
+owner:
+  user: one
+  workspace: lipepay
+  role: owner
+
+analyst:
+  user: two
+  workspace: other
+  role: analyst
+

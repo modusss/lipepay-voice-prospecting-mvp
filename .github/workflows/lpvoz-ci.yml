@@ -1,0 +1,112 @@
+name: LPvoz CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/lpvoz
+
+jobs:
+  scan_ruby:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Preparar Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3.0"
+          bundler-cache: true
+          working-directory: apps/lpvoz
+
+      - name: Verificar vulnerabilidades Rails
+        run: bin/brakeman --no-pager
+
+  scan_js:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Preparar Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3.0"
+          bundler-cache: true
+          working-directory: apps/lpvoz
+
+      - name: Verificar dependências JavaScript
+        run: bin/importmap audit
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Preparar Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3.0"
+          bundler-cache: true
+          working-directory: apps/lpvoz
+
+      - name: Verificar estilo Ruby
+        run: bin/rubocop -f github
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=3
+
+    steps:
+      - name: Instalar pacotes
+        run: >-
+          sudo apt-get update &&
+          sudo apt-get install --no-install-recommends -y
+          build-essential git libpq-dev libyaml-dev pkg-config
+          google-chrome-stable
+        working-directory: .
+
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Preparar Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3.0"
+          bundler-cache: true
+          working-directory: apps/lpvoz
+
+      - name: Executar testes
+        env:
+          RAILS_ENV: test
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432
+        run: bin/rails db:test:prepare test test:system
+
+      - name: Preservar capturas de testes com falha
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: lpvoz-screenshots
+          path: ${{ github.workspace }}/apps/lpvoz/tmp/screenshots
+          if-no-files-found: ignore
+

@@ -4,6 +4,17 @@ Serviço experimental para iniciar uma chamada pela Twilio e conectar a pessoa a
 
 O objetivo desta primeira versão é validar qualidade, latência e fluxo de conversa usando somente números autorizados. Não use este MVP para campanhas ou pacientes reais antes da revisão de consentimento, LGPD, identificação da chamada e regras da Anatel.
 
+O plano aprovado para transformar este MVP em uma plataforma Rails de
+campanhas, WhatsApp e integrações está centralizado em
+[Arquitetura do Produto e Roadmap](docs/PRODUCT_ARCHITECTURE_ROADMAP.md).
+
+## Componentes
+
+- [LPvoz Platform](apps/lpvoz/README.md): aplicação Rails que será o plano de
+  controle e a fonte oficial dos dados de negócio.
+- Voice Gateway: serviço Node.js/TypeScript atualmente localizado na raiz do
+  repositório e responsável pelo áudio em tempo real.
+
 ## Fluxo
 
 ```text
@@ -69,7 +80,10 @@ Crie um ElevenLabs Agent e configure nele:
 Na chave da API, mantenha as restrições e libere:
 
 - **ElevenAgents → Write**;
-- **Voices → Read**.
+- **Voices → Write** — inclui leitura e permite adicionar à conta a voz
+  brasileira selecionada na biblioteca pública;
+- **Text to Speech → Access** — gera a amostra com os ajustes finos
+  selecionados no dashboard.
 
 Depois, adicione ao `.env`:
 
@@ -129,8 +143,13 @@ O dashboard permite:
 
 - selecionar um número da allowlist;
 - alternar por chamada entre OpenAI Realtime e ElevenLabs Agent;
-- no ElevenLabs, carregar vozes da conta com as verificadas em português
-  primeiro e reproduzir suas amostras;
+- no ElevenLabs, listar somente vozes nativas em português do Brasil,
+  incluindo opções femininas e masculinas da biblioteca pública, agrupadas
+  por gênero e origem;
+- gerar uma amostra curta com a estabilidade, similaridade e velocidade
+  atuais e adicionar à conta somente a voz da biblioteca escolhida; a
+  prévia usa Flash v2.5 quando o modelo configurado no Agent não suporta
+  português;
 - ajustar por chamada voz, LLM, primeira mensagem, estabilidade,
   similaridade, velocidade, palavras importantes para reconhecimento e
   mensagem durante espera;

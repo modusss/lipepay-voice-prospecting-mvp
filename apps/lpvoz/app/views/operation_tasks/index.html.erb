@@ -1,0 +1,81 @@
+<% content_for :title, "Tarefas — LPvoz" %>
+
+<div class="flex flex-col gap-7">
+  <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div>
+      <p class="text-sm font-bold uppercase tracking-[0.18em] text-emerald-600">Operação</p>
+      <h1 class="mt-2 text-3xl font-black tracking-tight text-slate-950">Tarefas</h1>
+      <p class="mt-2 text-slate-500">Organize atividades manuais, chamadas, WhatsApp e integrações.</p>
+    </div>
+    <% if can_manage_tasks? %>
+      <%= link_to "+ Nova tarefa", new_task_path, class: "rounded-xl bg-emerald-600 px-4 py-3 text-center text-sm font-bold text-white hover:bg-emerald-500" %>
+    <% end %>
+  </div>
+
+  <section class="grid grid-cols-2 gap-3 lg:grid-cols-6">
+    <% OperationTask.statuses.each_key do |status| %>
+      <%= link_to tasks_path(status: status), class: "rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-emerald-300" do %>
+        <p class="text-xs font-bold uppercase tracking-wide text-slate-400"><%= task_status_label(status) %></p>
+        <p class="mt-2 text-2xl font-black text-slate-900"><%= @status_counts.fetch(status, 0) %></p>
+      <% end %>
+    <% end %>
+  </section>
+
+  <section class="rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <%= form_with url: tasks_path, method: :get, class: "grid gap-3 border-b border-slate-100 p-5 md:grid-cols-[1fr_180px_180px_auto]" do |form| %>
+      <%= form.search_field :query,
+        value: params[:query],
+        placeholder: "Buscar por título ou descrição",
+        class: "rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100" %>
+      <%= form.select :status,
+        options_for_select([["Todos os status", ""]] + OperationTask.statuses.keys.map { |status| [task_status_label(status), status] }, params[:status]),
+        {},
+        class: "rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" %>
+      <%= form.select :priority,
+        options_for_select([["Todas as prioridades", ""]] + OperationTask.priorities.keys.map { |priority| [task_priority_label(priority), priority] }, params[:priority]),
+        {},
+        class: "rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" %>
+      <%= form.submit "Filtrar", class: "cursor-pointer rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-700" %>
+    <% end %>
+
+    <% if @operation_tasks.any? %>
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-100">
+          <thead class="bg-slate-50">
+            <tr class="text-left text-xs font-bold uppercase tracking-wide text-slate-500">
+              <th class="px-6 py-4">Tarefa</th>
+              <th class="px-6 py-4">Status</th>
+              <th class="px-6 py-4">Prioridade</th>
+              <th class="px-6 py-4">Responsável</th>
+              <th class="px-6 py-4">Agendamento</th>
+              <th class="px-6 py-4 text-right">Ação</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <% @operation_tasks.each do |task| %>
+              <tr class="hover:bg-slate-50">
+                <td class="px-6 py-4">
+                  <p class="font-semibold text-slate-900"><%= task.title %></p>
+                  <p class="mt-1 text-sm text-slate-500"><%= task_type_label(task.task_type) %></p>
+                </td>
+                <td class="px-6 py-4"><%= render "shared/task_status", task: task %></td>
+                <td class="px-6 py-4 text-sm font-semibold text-slate-700"><%= task_priority_label(task.priority) %></td>
+                <td class="px-6 py-4 text-sm text-slate-600"><%= task.assignee&.name || "Não atribuído" %></td>
+                <td class="whitespace-nowrap px-6 py-4 text-sm text-slate-600"><%= format_local_datetime(task.scheduled_at) %></td>
+                <td class="px-6 py-4 text-right">
+                  <%= link_to "Abrir", task_path(task), class: "text-sm font-bold text-emerald-700 hover:text-emerald-600" %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% else %>
+      <div class="px-6 py-16 text-center">
+        <p class="font-semibold text-slate-700">Nenhuma tarefa encontrada.</p>
+        <p class="mt-2 text-sm text-slate-500">Ajuste os filtros ou cadastre uma nova atividade.</p>
+      </div>
+    <% end %>
+  </section>
+</div>
+
