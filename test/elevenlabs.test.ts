@@ -112,8 +112,37 @@ describe("ElevenLabsApiGateway", () => {
                   {
                     language: "pt",
                     locale: "pt-BR",
+                    accent: "brazilian",
                     preview_url:
                       "https://audio.example.test/brasil.mp3",
+                  },
+                ],
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            voices: [
+              {
+                public_owner_id: "owner_brazilian_voice_123456",
+                voice_id: "voice_biblioteca",
+                name: "Voz Feminina da Biblioteca",
+                accent: "brazilian",
+                gender: "female",
+                language: "pt",
+                preview_url:
+                  "https://audio.example.test/biblioteca.mp3",
+                verified_languages: [
+                  {
+                    language: "pt",
+                    locale: "pt-BR",
+                    accent: "brazilian",
+                    preview_url:
+                      "https://audio.example.test/biblioteca-ptbr.mp3",
                   },
                 ],
               },
@@ -142,6 +171,7 @@ describe("ElevenLabsApiGateway", () => {
             conversation_config: {
               tts: {
                 voice_id: "voice_brasil",
+                model_id: "eleven_flash_v2",
                 stability: 0.6,
                 speed: 0.9,
                 similarity_boost: 0.75,
@@ -166,13 +196,23 @@ describe("ElevenLabsApiGateway", () => {
 
     expect(options.voices.map((voice) => voice.id)).toEqual([
       "voice_brasil",
-      "voice_multilingual",
+      "voice_biblioteca",
     ]);
     expect(options.voices[0]).toMatchObject({
       name: "Voz Brasil",
+      accent: "brazilian",
+      gender: "female",
       locale: "pt-BR",
       previewUrl: "https://audio.example.test/brasil.mp3",
-      verifiedPortuguese: true,
+      source: "account",
+    });
+    expect(options.voices[1]).toMatchObject({
+      name: "Voz Feminina da Biblioteca",
+      locale: "pt-BR",
+      previewUrl:
+        "https://audio.example.test/biblioteca-ptbr.mp3",
+      source: "library",
+      publicOwnerId: "owner_brazilian_voice_123456",
     });
     expect(options.llms).toEqual([
       { id: "gpt-5-mini", label: "GPT 5 Mini" },
@@ -180,6 +220,7 @@ describe("ElevenLabsApiGateway", () => {
     expect(options.defaults).toEqual({
       voiceId: "voice_brasil",
       llm: "gpt-5-mini",
+      ttsModelId: "eleven_flash_v2_5",
       stability: 0.6,
       speed: 0.9,
       similarityBoost: 0.75,
@@ -187,6 +228,86 @@ describe("ElevenLabsApiGateway", () => {
     expect(JSON.stringify(options)).not.toContain(
       "elevenlabs-api-key-for-tests",
     );
+  });
+
+  it("adiciona uma voz brasileira da biblioteca à conta", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ voice_id: "voice_imported" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const gateway = new ElevenLabsApiGateway(
+      "elevenlabs-api-key-for-tests",
+      "agent_test123",
+      fetchMock as typeof fetch,
+    );
+
+    const voiceId = await gateway.importSharedVoice({
+      voiceId: "voice_biblioteca",
+      publicOwnerId: "owner_brazilian_voice_123456",
+      name: "Voz Brasileira Feminina",
+    });
+
+    expect(voiceId).toBe("voice_imported");
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, request] = fetchMock.mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(
+      "https://api.elevenlabs.io/v1/voices/add/owner_brazilian_voice_123456/voice_biblioteca",
+    );
+    expect(request.method).toBe("POST");
+    expect(JSON.parse(String(request.body))).toEqual({
+      new_name: "Voz Brasileira Feminina",
+      bookmarked: true,
+    });
+  });
+
+  it("gera amostra usando os ajustes finos selecionados", async () => {
+    const audio = new Uint8Array([73, 68, 51, 4]);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(audio, {
+        status: 200,
+        headers: { "Content-Type": "audio/mpeg" },
+      }),
+    );
+    const gateway = new ElevenLabsApiGateway(
+      "elevenlabs-api-key-for-tests",
+      "agent_test123",
+      fetchMock as typeof fetch,
+    );
+
+    const result = await gateway.generateVoicePreview({
+      voiceId: "voice_brasil",
+      text: "Olá! Esta é uma amostra.",
+      modelId: "eleven_flash_v2_5",
+      stability: 0.3,
+      similarityBoost: 0.8,
+      speed: 1.1,
+    });
+
+    expect(result.contentType).toBe("audio/mpeg");
+    expect(result.audio).toEqual(audio);
+    const [url, request] = fetchMock.mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(
+      "https://api.elevenlabs.io/v1/text-to-speech/voice_brasil/stream?output_format=mp3_44100_128",
+    );
+    expect(JSON.parse(String(request.body))).toEqual({
+      text: "Olá! Esta é uma amostra.",
+      model_id: "eleven_flash_v2_5",
+      language_code: "pt",
+      voice_settings: {
+        stability: 0.3,
+        similarity_boost: 0.8,
+        speed: 1.1,
+        use_speaker_boost: true,
+      },
+    });
   });
 
   it("não aceita resposta sem TwiML", async () => {

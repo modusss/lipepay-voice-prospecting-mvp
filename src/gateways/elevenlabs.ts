@@ -2,6 +2,9 @@ import type {
   ElevenLabsGateway,
   ElevenLabsOptions,
   ElevenLabsVoiceOption,
+  GenerateElevenLabsPreviewInput,
+  GeneratedElevenLabsPreview,
+  ImportElevenLabsVoiceInput,
   RegisterElevenLabsCallInput,
 } from "../contracts.js";
 
@@ -13,6 +16,7 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
   readonly #apiKey: string;
   readonly #agentId: string;
   readonly #fetch: typeof fetch;
+  readonly #importedVoiceIds = new Map<string, string>();
 
   constructor(
     apiKey: string,
@@ -114,8 +118,12 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
   async getOptions(): Promise<ElevenLabsOptions> {
     const results = await Promise.allSettled([
       this.#requestJson(
-          "/v2/voices?page_size=100&sort=name&sort_direction=asc&include_total_count=false",
-          "vozes",
+        "/v2/voices?page_size=100&sort=name&sort_direction=asc&include_total_count=false",
+        "vozes",
+      ),
+      this.#requestJson(
+        "/v1/shared-voices?page_size=100&language=pt&locale=pt-BR&accent=brazilian&sort=trending",
+        "biblioteca de vozes brasileiras",
       ),
       this.#requestJson("/v1/convai/llm/list", "modelos"),
       this.#requestJson(
@@ -135,12 +143,36 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
     if (failures.length > 0) {
       throw new Error(failures.join(" "));
     }
-    const [voicesResponse, llmsResponse, agentResponse] = results.map(
-      (result) =>
-        result.status === "fulfilled" ? result.value : undefined,
+    const [
+      voicesResponse,
+      sharedVoicesResponse,
+      llmsResponse,
+      agentResponse,
+    ] = results.map((result) =>
+      result.status === "fulfilled" ? result.value : undefined,
     );
 
-    const voices = parseVoices(voicesResponse);
+    const accountVoices = parseAccountVoices(voicesResponse);
+    const accountVoiceIds = new Set(
+      accountVoices.flatMap((voice) => [
+        voice.id,
+        ...(voice.originalVoiceId === undefined
+          ? []
+          : [voice.originalVoiceId]),
+      ]),
+    );
+    for (const voice of accountVoices) {
+      if (voice.originalVoiceId !== undefined) {
+        this.#importedVoiceIds.set(voice.originalVoiceId, voice.id);
+      }
+    }
+    const libraryVoices = parseSharedVoices(sharedVoicesResponse).filter(
+      (voice) => !accountVoiceIds.has(voice.id),
+    );
+    const voices = sortVoices([
+      ...accountVoices.map(({ originalVoiceId: _, ...voice }) => voice),
+      ...libraryVoices,
+    ]);
     const llms = parseLlms(llmsResponse);
     const defaults = parseAgentDefaults(agentResponse);
 
@@ -148,6 +180,108 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
       voices,
       llms,
       defaults,
+    };
+  }
+
+  async importSharedVoice(
+    input: ImportElevenLabsVoiceInput,
+  ): Promise<string> {
+    const alreadyImported = this.#importedVoiceIds.get(input.voiceId);
+    if (alreadyImported !== undefined) {
+      return alreadyImported;
+    }
+
+    const pathname =
+      `/v1/voices/add/${encodeURIComponent(input.publicOwnerId)}/` +
+      encodeURIComponent(input.voiceId);
+    const response = await this.#fetch(`${API_BASE_URL}${pathname}`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "xi-api-key": this.#apiKey,
+      },
+      body: JSON.stringify({
+        new_name: input.name.slice(0, 120),
+        bookmarked: true,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const responseBody = await response.text();
+
+    if (!response.ok) {
+      const permissionHint =
+        response.status === 401 || response.status === 403
+          ? " Ative Voices → Write na chave da ElevenLabs."
+          : "";
+      throw new Error(
+        `Não foi possível adicionar a voz brasileira à conta ` +
+          `(HTTP ${response.status}).${permissionHint}`,
+      );
+    }
+
+    const value = JSON.parse(responseBody) as unknown;
+    if (
+      !isRecord(value) ||
+      typeof value.voice_id !== "string" ||
+      value.voice_id.length === 0
+    ) {
+      throw new Error(
+        "ElevenLabs não retornou o ID da voz adicionada.",
+      );
+    }
+
+    this.#importedVoiceIds.set(input.voiceId, value.voice_id);
+    return value.voice_id;
+  }
+
+  async generateVoicePreview(
+    input: GenerateElevenLabsPreviewInput,
+  ): Promise<GeneratedElevenLabsPreview> {
+    const pathname =
+      `/v1/text-to-speech/${encodeURIComponent(input.voiceId)}/stream` +
+      "?output_format=mp3_44100_128";
+    const response = await this.#fetch(`${API_BASE_URL}${pathname}`, {
+      method: "POST",
+      headers: {
+        Accept: "audio/mpeg",
+        "Content-Type": "application/json",
+        "xi-api-key": this.#apiKey,
+      },
+      body: JSON.stringify({
+        text: input.text,
+        model_id: input.modelId,
+        language_code: "pt",
+        voice_settings: {
+          stability: input.stability,
+          similarity_boost: input.similarityBoost,
+          speed: input.speed,
+          use_speaker_boost: true,
+        },
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+
+    if (!response.ok) {
+      await response.arrayBuffer();
+      const permissionHint =
+        response.status === 401 || response.status === 403
+          ? " Ative Text to Speech → Access na chave da ElevenLabs."
+          : "";
+      throw new Error(
+        `ElevenLabs recusou a geração da amostra ` +
+          `(HTTP ${response.status}).${permissionHint}`,
+      );
+    }
+
+    const audio = new Uint8Array(await response.arrayBuffer());
+    if (audio.byteLength === 0) {
+      throw new Error("ElevenLabs retornou uma amostra vazia.");
+    }
+
+    return {
+      audio,
+      contentType: response.headers.get("content-type") ?? "audio/mpeg",
     };
   }
 
@@ -174,12 +308,16 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
   }
 }
 
-function parseVoices(value: unknown): ElevenLabsVoiceOption[] {
+type AccountVoiceOption = ElevenLabsVoiceOption & {
+  originalVoiceId?: string;
+};
+
+function parseAccountVoices(value: unknown): AccountVoiceOption[] {
   const items =
     isRecord(value) && Array.isArray(value.voices) ? value.voices : [];
 
   return items
-    .flatMap((item): ElevenLabsVoiceOption[] => {
+    .flatMap((item): AccountVoiceOption[] => {
       if (
         !isRecord(item) ||
         typeof item.voice_id !== "string" ||
@@ -189,50 +327,128 @@ function parseVoices(value: unknown): ElevenLabsVoiceOption[] {
       }
 
       const labels = isRecord(item.labels) ? item.labels : {};
-      const portugueseLanguage = Array.isArray(item.verified_languages)
+      const brazilianLanguage = Array.isArray(item.verified_languages)
         ? item.verified_languages.find(
             (language) =>
               isRecord(language) &&
-              (language.language === "pt" ||
-                (typeof language.locale === "string" &&
-                  language.locale.toLowerCase().startsWith("pt-"))),
+              language.language === "pt" &&
+              normalizeLabel(language.locale) === "pt-br" &&
+              isBrazilianAccent(language.accent),
           )
         : undefined;
-      const locale =
-        isRecord(portugueseLanguage) &&
-        typeof portugueseLanguage.locale === "string"
-          ? portugueseLanguage.locale
-          : undefined;
+      if (!isRecord(brazilianLanguage)) {
+        return [];
+      }
+
       const previewUrl =
-        isRecord(portugueseLanguage) &&
-        typeof portugueseLanguage.preview_url === "string"
-          ? portugueseLanguage.preview_url
+        typeof brazilianLanguage.preview_url === "string"
+          ? brazilianLanguage.preview_url
           : typeof item.preview_url === "string"
             ? item.preview_url
             : undefined;
+      const sharing = isRecord(item.sharing) ? item.sharing : {};
 
       return [
         {
           id: item.voice_id,
           name: item.name,
-          ...(typeof labels.accent === "string"
-            ? { accent: labels.accent }
-            : {}),
-          ...(typeof labels.gender === "string"
-            ? { gender: labels.gender }
-            : {}),
-          ...(locale === undefined ? {} : { locale }),
+          accent: "brazilian",
+          gender: normalizeGender(labels.gender),
+          locale: "pt-BR",
           ...(previewUrl === undefined ? {} : { previewUrl }),
-          verifiedPortuguese: portugueseLanguage !== undefined,
+          source: "account",
+          ...(typeof sharing.original_voice_id === "string"
+            ? { originalVoiceId: sharing.original_voice_id }
+            : {}),
         },
       ];
-    })
-    .sort(
-      (left, right) =>
-        Number(right.verifiedPortuguese) -
-          Number(left.verifiedPortuguese) ||
-        left.name.localeCompare(right.name, "pt-BR"),
-    );
+    });
+}
+
+function parseSharedVoices(value: unknown): ElevenLabsVoiceOption[] {
+  const items =
+    isRecord(value) && Array.isArray(value.voices) ? value.voices : [];
+
+  return items.flatMap((item): ElevenLabsVoiceOption[] => {
+    if (
+      !isRecord(item) ||
+      typeof item.voice_id !== "string" ||
+      typeof item.public_owner_id !== "string" ||
+      typeof item.name !== "string" ||
+      item.language !== "pt" ||
+      !isBrazilianAccent(item.accent)
+    ) {
+      return [];
+    }
+
+    const brazilianLanguage = Array.isArray(item.verified_languages)
+      ? item.verified_languages.find(
+          (language) =>
+            isRecord(language) &&
+            language.language === "pt" &&
+            normalizeLabel(language.locale) === "pt-br" &&
+            isBrazilianAccent(language.accent),
+        )
+      : undefined;
+    if (!isRecord(brazilianLanguage)) {
+      return [];
+    }
+
+    const previewUrl =
+      typeof brazilianLanguage.preview_url === "string"
+        ? brazilianLanguage.preview_url
+        : typeof item.preview_url === "string"
+          ? item.preview_url
+          : undefined;
+
+    return [
+      {
+        id: item.voice_id,
+        name: item.name,
+        accent: "brazilian",
+        gender: normalizeGender(item.gender),
+        locale: "pt-BR",
+        ...(previewUrl === undefined ? {} : { previewUrl }),
+        source: "library",
+        publicOwnerId: item.public_owner_id,
+      },
+    ];
+  });
+}
+
+function sortVoices(
+  voices: ElevenLabsVoiceOption[],
+): ElevenLabsVoiceOption[] {
+  const genderOrder = { female: 0, male: 1, neutral: 2 };
+  const sourceOrder = { account: 0, library: 1 };
+
+  return voices.sort(
+    (left, right) =>
+      genderOrder[left.gender] - genderOrder[right.gender] ||
+      sourceOrder[left.source] - sourceOrder[right.source] ||
+      left.name.localeCompare(right.name, "pt-BR"),
+  );
+}
+
+function normalizeGender(value: unknown): "female" | "male" | "neutral" {
+  const normalized = normalizeLabel(value);
+  if (normalized === "female") return "female";
+  if (normalized === "male") return "male";
+  return "neutral";
+}
+
+function isBrazilianAccent(value: unknown): boolean {
+  const normalized = normalizeLabel(value);
+  return (
+    normalized === "brazilian" ||
+    normalized === "pt-brazilian" ||
+    normalized === "brasileiro" ||
+    normalized === "brasileira"
+  );
+}
+
+function normalizeLabel(value: unknown): string {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
 function parseLlms(value: unknown): Array<{ id: string; label: string }> {
@@ -275,10 +491,28 @@ function parseAgentDefaults(value: unknown): ElevenLabsOptions["defaults"] {
       ? { voiceId: tts.voice_id }
       : {}),
     ...(typeof prompt.llm === "string" ? { llm: prompt.llm } : {}),
+    ttsModelId: selectPortugueseTtsModel(tts.model_id),
     stability: numberOrDefault(tts.stability, 0.5),
     speed: numberOrDefault(tts.speed, 1),
     similarityBoost: numberOrDefault(tts.similarity_boost, 0.8),
   };
+}
+
+function selectPortugueseTtsModel(value: unknown): string {
+  if (
+    typeof value === "string" &&
+    value.length > 0 &&
+    ![
+      "eleven_english_sts_v2",
+      "eleven_english_v1",
+      "eleven_flash_v2",
+      "eleven_monolingual_v1",
+      "eleven_turbo_v2",
+    ].includes(value)
+  ) {
+    return value;
+  }
+  return "eleven_flash_v2_5";
 }
 
 function numberOrDefault(value: unknown, fallback: number): number {

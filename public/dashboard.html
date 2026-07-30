@@ -10,10 +10,10 @@
     <title>LipePay Voice — Dashboard de ligações</title>
     <link
       rel="stylesheet"
-      href="/dashboard-assets/dashboard.css?v=20260729-5"
+      href="/dashboard-assets/dashboard.css?v=20260730-1"
     />
     <script
-      src="/dashboard-assets/dashboard.js?v=20260729-5"
+      src="/dashboard-assets/dashboard.js?v=20260730-1"
       defer
     ></script>
   </head>
@@ -220,12 +220,14 @@
 
                   <div class="settings-grid settings-grid-three">
                     <label class="setting-control" for="elevenlabs-voice">
-                      <span>Voz em português</span>
+                      <span>Voz brasileira</span>
                       <select id="elevenlabs-voice" disabled>
                         <option value="">Carregando vozes...</option>
                       </select>
                       <small>
-                        Vozes verificadas em português aparecem primeiro.
+                        Somente pt-BR com sotaque brasileiro. Vozes da
+                        biblioteca são adicionadas à conta ao testar ou
+                        iniciar.
                       </small>
                     </label>
 
@@ -239,7 +241,10 @@
                       >
                         ▶ Ouvir amostra
                       </button>
-                      <small>Reproduz a amostra fornecida pela ElevenLabs.</small>
+                      <small>
+                        Gera uma frase curta com estabilidade, similaridade e
+                        velocidade atuais. Consome créditos de TTS.
+                      </small>
                     </div>
 
                     <label class="setting-control" for="elevenlabs-llm">

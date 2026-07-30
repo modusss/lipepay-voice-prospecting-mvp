@@ -76,19 +76,27 @@ function createElevenLabsMock(): ElevenLabsGateway {
         {
           id: "voice_ptbr",
           name: "Voz Brasil",
+          accent: "brazilian",
+          gender: "female",
           locale: "pt-BR",
           previewUrl: "https://audio.example.test/voz.mp3",
-          verifiedPortuguese: true,
+          source: "account",
         },
       ],
       llms: [{ id: "gpt-5-mini", label: "GPT 5 Mini" }],
       defaults: {
         voiceId: "voice_ptbr",
         llm: "gpt-5-mini",
+        ttsModelId: "eleven_flash_v2_5",
         stability: 0.55,
         speed: 0.95,
         similarityBoost: 0.85,
       },
+    }),
+    importSharedVoice: vi.fn().mockResolvedValue("voice_imported"),
+    generateVoicePreview: vi.fn().mockResolvedValue({
+      audio: new Uint8Array([73, 68, 51]),
+      contentType: "audio/mpeg",
     }),
   };
 }
@@ -151,6 +159,9 @@ describe("voice prospecting app", () => {
     expect(localResponse.text).toContain("Dashboard de ligações");
     expect(localResponse.text).not.toContain(config.internalApiToken);
     expect(localResponse.text).not.toContain(config.openai.apiKey);
+    expect(
+      localResponse.headers["content-security-policy"],
+    ).toContain("media-src 'self' https: blob:");
     expect(forwardedResponse.status).toBe(403);
   });
 
@@ -168,7 +179,7 @@ describe("voice prospecting app", () => {
 
     expect(dashboardResponse.status).toBe(200);
     expect(dashboardResponse.text).toContain(
-      "/dashboard-assets/dashboard.js?v=20260729-5",
+      "/dashboard-assets/dashboard.js?v=20260730-1",
     );
     expect(scriptResponse.status).toBe(200);
     expect(scriptResponse.headers["cache-control"]).toContain("no-store");
@@ -397,8 +408,10 @@ describe("voice prospecting app", () => {
         {
           id: "voice_ptbr",
           name: "Voz Brasil",
+          accent: "brazilian",
+          gender: "female",
           locale: "pt-BR",
-          verifiedPortuguese: true,
+          source: "account",
         },
       ],
       defaults: {
@@ -409,6 +422,162 @@ describe("voice prospecting app", () => {
     expect(JSON.stringify(options.body)).not.toContain(
       config.elevenLabs?.apiKey,
     );
+  });
+
+  it("adiciona uma voz brasileira da biblioteca antes de ligar", async () => {
+    const config = createConfig({
+      elevenLabs: {
+        apiKey: "elevenlabs-api-key-for-tests",
+        agentId: "agent_test123",
+      },
+    });
+    const telephony = createTelephonyMock();
+    const elevenLabs = createElevenLabsMock();
+    const app = createApp({
+      config,
+      telephony,
+      realtime: createRealtimeMock(),
+      elevenLabs,
+    });
+
+    const callResponse = await request(app)
+      .post("/api/dashboard/calls")
+      .set("X-LipePay-Dashboard", "local")
+      .send({
+        to: "+5571999999999",
+        leadId: "lead-library-voice",
+        settings: {
+          ...createCallSettings("elevenlabs"),
+          elevenlabs: {
+            voiceId: "voice_library",
+            voiceSource: "library",
+            voiceOwnerId: "owner_brazilian_voice_123456",
+            voiceName: "Voz Brasileira Feminina",
+            stability: 0.55,
+            speed: 0.95,
+            similarityBoost: 0.85,
+          },
+        },
+      });
+    const twimlResponse = await request(app)
+      .post("/twilio/connect-agent?leadId=lead-library-voice")
+      .type("form")
+      .send({
+        From: "+557130000000",
+        To: "+5571999999999",
+        CallSid: "CA123",
+      });
+
+    expect(callResponse.status).toBe(202);
+    expect(elevenLabs.importSharedVoice).toHaveBeenCalledWith({
+      voiceId: "voice_library",
+      publicOwnerId: "owner_brazilian_voice_123456",
+      name: "Voz Brasileira Feminina",
+    });
+    expect(telephony.createCall).toHaveBeenCalledOnce();
+    expect(twimlResponse.status).toBe(200);
+    expect(elevenLabs.registerTwilioCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        settings: expect.objectContaining({
+          voiceId: "voice_imported",
+        }),
+      }),
+    );
+  });
+
+  it("gera a amostra com os ajustes atuais antes de reproduzir", async () => {
+    const config = createConfig({
+      elevenLabs: {
+        apiKey: "elevenlabs-api-key-for-tests",
+        agentId: "agent_test123",
+      },
+    });
+    const elevenLabs = createElevenLabsMock();
+    const app = createApp({
+      config,
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+      elevenLabs,
+    });
+
+    const response = await request(app)
+      .post("/api/dashboard/elevenlabs/preview")
+      .set("X-LipePay-Dashboard", "local")
+      .send({
+        voiceId: "voice_library",
+        voiceSource: "library",
+        voiceOwnerId: "owner_brazilian_voice_123456",
+        voiceName: "Voz Brasileira Feminina",
+        text: "Olá! Esta é uma amostra.",
+        modelId: "eleven_flash_v2_5",
+        stability: 0.3,
+        similarityBoost: 0.8,
+        speed: 1.1,
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.type).toBe("audio/mpeg");
+    expect(response.headers["x-lipepay-voice-id"]).toBe(
+      "voice_imported",
+    );
+    expect(elevenLabs.importSharedVoice).toHaveBeenCalledWith({
+      voiceId: "voice_library",
+      publicOwnerId: "owner_brazilian_voice_123456",
+      name: "Voz Brasileira Feminina",
+    });
+    expect(elevenLabs.generateVoicePreview).toHaveBeenCalledWith({
+      voiceId: "voice_imported",
+      text: "Olá! Esta é uma amostra.",
+      modelId: "eleven_flash_v2_5",
+      stability: 0.3,
+      similarityBoost: 0.8,
+      speed: 1.1,
+    });
+  });
+
+  it("não dispara a ligação quando falta permissão para importar a voz", async () => {
+    const config = createConfig({
+      elevenLabs: {
+        apiKey: "elevenlabs-api-key-for-tests",
+        agentId: "agent_test123",
+      },
+    });
+    const telephony = createTelephonyMock();
+    const elevenLabs = createElevenLabsMock();
+    vi.mocked(elevenLabs.importSharedVoice).mockRejectedValueOnce(
+      new Error(
+        "Não foi possível adicionar a voz brasileira à conta (HTTP 401). Ative Voices → Write na chave da ElevenLabs.",
+      ),
+    );
+    const app = createApp({
+      config,
+      telephony,
+      realtime: createRealtimeMock(),
+      elevenLabs,
+    });
+
+    const response = await request(app)
+      .post("/api/dashboard/calls")
+      .set("X-LipePay-Dashboard", "local")
+      .send({
+        to: "+5571999999999",
+        settings: {
+          ...createCallSettings("elevenlabs"),
+          elevenlabs: {
+            voiceId: "voice_library",
+            voiceSource: "library",
+            voiceOwnerId: "owner_brazilian_voice_123456",
+            voiceName: "Voz Brasileira Feminina",
+            stability: 0.55,
+            speed: 0.95,
+            similarityBoost: 0.85,
+          },
+        },
+      });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toContain("Voices → Write");
+    expect(telephony.createCall).not.toHaveBeenCalled();
   });
 
   it("exige cabeçalho local nas ações mutáveis do dashboard", async () => {

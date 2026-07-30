@@ -40,11 +40,32 @@ export type RegisterElevenLabsCallInput = {
 export type ElevenLabsVoiceOption = {
   id: string;
   name: string;
-  accent?: string;
-  gender?: string;
-  locale?: string;
+  accent: "brazilian";
+  gender: "female" | "male" | "neutral";
+  locale: "pt-BR";
   previewUrl?: string;
-  verifiedPortuguese: boolean;
+  source: "account" | "library";
+  publicOwnerId?: string;
+};
+
+export type ImportElevenLabsVoiceInput = {
+  voiceId: string;
+  publicOwnerId: string;
+  name: string;
+};
+
+export type GenerateElevenLabsPreviewInput = {
+  voiceId: string;
+  text: string;
+  modelId: string;
+  stability: number;
+  speed: number;
+  similarityBoost: number;
+};
+
+export type GeneratedElevenLabsPreview = {
+  audio: Uint8Array;
+  contentType: string;
 };
 
 export type ElevenLabsOptions = {
@@ -56,6 +77,7 @@ export type ElevenLabsOptions = {
   defaults: {
     voiceId?: string;
     llm?: string;
+    ttsModelId: string;
     stability: number;
     speed: number;
     similarityBoost: number;
@@ -67,6 +89,10 @@ export interface ElevenLabsGateway {
     input: RegisterElevenLabsCallInput,
   ): Promise<string>;
   getOptions(): Promise<ElevenLabsOptions>;
+  importSharedVoice(input: ImportElevenLabsVoiceInput): Promise<string>;
+  generateVoicePreview(
+    input: GenerateElevenLabsPreviewInput,
+  ): Promise<GeneratedElevenLabsPreview>;
 }
 
 export type AcceptRealtimeCallInput = {

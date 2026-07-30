@@ -85,6 +85,8 @@ const state = {
   submitting: false,
   elevenLabsOptions: null,
   loadingElevenLabsOptions: false,
+  generatingElevenLabsPreview: false,
+  elevenLabsPreviewObjectUrl: null,
 };
 
 const presets = {
@@ -250,6 +252,7 @@ function collectCallSettings() {
   const isServerVad = elements.vadModeSetting.value === "server_vad";
   const isElevenLabs =
     elements.providerSetting.value === "elevenlabs";
+  const selectedElevenLabsVoice = getSelectedElevenLabsVoice();
   const firstMessage = elements.elevenLabsFirstMessage.value.trim();
   const keywords = elements.elevenLabsKeywords.value
     .split(",")
@@ -271,7 +274,18 @@ function collectCallSettings() {
       ? {
           elevenlabs: {
             ...(elements.elevenLabsVoice.value
-              ? { voiceId: elements.elevenLabsVoice.value }
+              ? {
+                  voiceId: elements.elevenLabsVoice.value,
+                  voiceSource:
+                    selectedElevenLabsVoice?.source || "account",
+                  ...(selectedElevenLabsVoice?.source === "library"
+                    ? {
+                        voiceOwnerId:
+                          selectedElevenLabsVoice.publicOwnerId,
+                        voiceName: selectedElevenLabsVoice.name,
+                      }
+                    : {}),
+                }
               : {}),
             ...(elements.elevenLabsLlm.value
               ? { llm: elements.elevenLabsLlm.value }
@@ -340,8 +354,7 @@ async function loadElevenLabsOptions({ force = false } = {}) {
     populateElevenLabsVoices(result.voices, result.defaults.voiceId);
     populateElevenLabsLlms(result.llms, result.defaults.llm);
     applyElevenLabsDefaults(result.defaults);
-    elements.elevenLabsOptionsStatus.textContent =
-      `${result.voices.length} vozes disponíveis; as verificadas em português aparecem primeiro.`;
+    renderElevenLabsOptionsStatus(result.voices);
   } catch (error) {
     state.elevenLabsOptions = null;
     elements.elevenLabsOptionsStatus.textContent =
@@ -364,18 +377,41 @@ function populateElevenLabsVoices(voices, defaultVoiceId) {
     return;
   }
 
-  for (const voice of voices) {
-    const language = voice.verifiedPortuguese
-      ? voice.locale === "pt-BR"
-        ? "Português (Brasil)"
-        : "Português verificado"
-      : "Multilíngue";
-    const details = [language, voice.accent, voice.gender]
-      .filter(Boolean)
-      .join(" · ");
-    elements.elevenLabsVoice.append(
-      new Option(`${voice.name} — ${details}`, voice.id),
+  const groups = [
+    ["account", "female", "Femininas brasileiras — na sua conta"],
+    ["library", "female", "Femininas brasileiras — biblioteca"],
+    ["account", "male", "Masculinas brasileiras — na sua conta"],
+    ["library", "male", "Masculinas brasileiras — biblioteca"],
+    ["account", "neutral", "Neutras brasileiras — na sua conta"],
+    ["library", "neutral", "Neutras brasileiras — biblioteca"],
+  ];
+  const genderLabels = {
+    female: "Feminina",
+    male: "Masculina",
+    neutral: "Neutra",
+  };
+
+  for (const [source, gender, label] of groups) {
+    const matchingVoices = voices.filter(
+      (voice) => voice.source === source && voice.gender === gender,
     );
+    if (matchingVoices.length === 0) continue;
+
+    const group = document.createElement("optgroup");
+    group.label = `${label} (${matchingVoices.length})`;
+    for (const voice of matchingVoices) {
+      const origin =
+        voice.source === "account"
+          ? "Na conta"
+          : "Será adicionada ao testar ou iniciar";
+      group.append(
+        new Option(
+          `${voice.name} — ${genderLabels[voice.gender]} · ${origin}`,
+          voice.id,
+        ),
+      );
+    }
+    elements.elevenLabsVoice.append(group);
   }
   elements.elevenLabsVoice.disabled = false;
   elements.elevenLabsVoice.value =
@@ -427,14 +463,77 @@ async function toggleElevenLabsPreview() {
   }
 
   const voice = getSelectedElevenLabsVoice();
-  if (!voice?.previewUrl) return;
-  audio.src = voice.previewUrl;
+  if (!voice || state.generatingElevenLabsPreview) return;
+
+  state.generatingElevenLabsPreview = true;
+  elements.previewElevenLabsVoice.disabled = true;
+  elements.previewElevenLabsVoice.textContent = "Gerando amostra...";
   try {
+    const firstMessage = elements.elevenLabsFirstMessage.value.trim();
+    const response = await fetch(
+      "/api/dashboard/elevenlabs/preview",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-LipePay-Dashboard": "local",
+        },
+        body: JSON.stringify({
+          voiceId: voice.id,
+          voiceSource: voice.source,
+          ...(voice.publicOwnerId
+            ? { voiceOwnerId: voice.publicOwnerId }
+            : {}),
+          voiceName: voice.name,
+          text:
+            firstMessage ||
+            "Olá! Esta é uma amostra da voz selecionada para a sua ligação.",
+          modelId:
+            state.elevenLabsOptions?.defaults?.ttsModelId ||
+            "eleven_flash_v2_5",
+          stability: Number(elements.elevenLabsStability.value),
+          similarityBoost: Number(
+            elements.elevenLabsSimilarity.value,
+          ),
+          speed: Number(elements.elevenLabsSpeed.value),
+        }),
+      },
+    );
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(formatApiError(result));
+    }
+
+    const importedVoiceId = response.headers.get("X-LipePay-Voice-Id");
+    if (importedVoiceId && importedVoiceId !== voice.id) {
+      voice.id = importedVoiceId;
+      voice.source = "account";
+      delete voice.publicOwnerId;
+      populateElevenLabsVoices(
+        state.elevenLabsOptions.voices,
+        importedVoiceId,
+      );
+      renderElevenLabsOptionsStatus(
+        state.elevenLabsOptions.voices,
+      );
+    }
+
+    if (state.elevenLabsPreviewObjectUrl) {
+      URL.revokeObjectURL(state.elevenLabsPreviewObjectUrl);
+    }
+    state.elevenLabsPreviewObjectUrl = URL.createObjectURL(
+      await response.blob(),
+    );
+    audio.src = state.elevenLabsPreviewObjectUrl;
     await audio.play();
     elements.previewElevenLabsVoice.textContent = "■ Parar amostra";
-  } catch {
-    showToast("A amostra desta voz não pôde ser reproduzida.", true);
-    updateElevenLabsPreview();
+  } catch (error) {
+    showToast(getErrorMessage(error), true);
+  } finally {
+    state.generatingElevenLabsPreview = false;
+    if (audio.paused) {
+      updateElevenLabsPreview();
+    }
   }
 }
 
@@ -446,8 +545,21 @@ function getSelectedElevenLabsVoice() {
 
 function updateElevenLabsPreview() {
   const voice = getSelectedElevenLabsVoice();
-  elements.previewElevenLabsVoice.disabled = !voice?.previewUrl;
+  elements.previewElevenLabsVoice.disabled =
+    !voice || state.generatingElevenLabsPreview;
+  if (state.generatingElevenLabsPreview) return;
   elements.previewElevenLabsVoice.textContent = "▶ Ouvir amostra";
+}
+
+function renderElevenLabsOptionsStatus(voices) {
+  const femaleVoices = voices.filter(
+    (voice) => voice.gender === "female",
+  ).length;
+  const accountVoices = voices.filter(
+    (voice) => voice.source === "account",
+  ).length;
+  elements.elevenLabsOptionsStatus.textContent =
+    `${voices.length} vozes brasileiras: ${femaleVoices} femininas e ${accountVoices} já salvas na conta.`;
 }
 
 function formatDecimal(value) {

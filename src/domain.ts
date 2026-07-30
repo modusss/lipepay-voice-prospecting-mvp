@@ -33,6 +33,12 @@ const elevenLabsSettingsSchema = z.object({
     .string()
     .regex(/^[A-Za-z0-9_-]{8,64}$/)
     .optional(),
+  voiceSource: z.enum(["account", "library"]).optional(),
+  voiceOwnerId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{16,128}$/)
+    .optional(),
+  voiceName: z.string().trim().min(1).max(120).optional(),
   llm: z.string().trim().min(1).max(120).optional(),
   stability: z.number().min(0).max(1),
   speed: z.number().min(0.7).max(1.2),
@@ -43,7 +49,49 @@ const elevenLabsSettingsSchema = z.object({
     .max(20)
     .optional(),
   softTimeoutMessage: z.string().trim().min(1).max(200).optional(),
+}).superRefine((settings, context) => {
+  if (
+    settings.voiceSource === "library" &&
+    (settings.voiceId === undefined ||
+      settings.voiceOwnerId === undefined ||
+      settings.voiceName === undefined)
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["voiceId"],
+      message:
+        "A voz da biblioteca precisa de ID, proprietário e nome.",
+    });
+  }
 });
+
+export const elevenLabsPreviewSchema = z
+  .object({
+    voiceId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+    voiceSource: z.enum(["account", "library"]),
+    voiceOwnerId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{16,128}$/)
+      .optional(),
+    voiceName: z.string().trim().min(1).max(120),
+    text: z.string().trim().min(1).max(300),
+    modelId: z.string().trim().min(1).max(120),
+    stability: z.number().min(0).max(1),
+    speed: z.number().min(0.7).max(1.2),
+    similarityBoost: z.number().min(0).max(1),
+  })
+  .superRefine((preview, context) => {
+    if (
+      preview.voiceSource === "library" &&
+      preview.voiceOwnerId === undefined
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["voiceOwnerId"],
+        message: "A voz da biblioteca precisa do proprietário.",
+      });
+    }
+  });
 
 export const callSettingsSchema = z.object({
   provider: z.enum(["openai", "elevenlabs"]).default("openai"),

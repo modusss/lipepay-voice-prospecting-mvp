@@ -16,6 +16,7 @@ import type {
 } from "./contracts.js";
 import {
   createLeadId,
+  elevenLabsPreviewSchema,
   LeadContextStore,
   outboundCallSchema,
   type OutboundCallRequest,
@@ -161,40 +162,76 @@ export function createApp(dependencies: Dependencies) {
       );
     }
 
-    const leadId = input.leadId ?? createLeadId();
+    let preparedInput = input;
+    const selectedElevenLabsVoice = input.settings?.elevenlabs;
+    if (
+      input.settings?.provider === "elevenlabs" &&
+      selectedElevenLabsVoice?.voiceSource === "library" &&
+      selectedElevenLabsVoice.voiceId !== undefined &&
+      selectedElevenLabsVoice.voiceOwnerId !== undefined &&
+      selectedElevenLabsVoice.voiceName !== undefined &&
+      elevenLabs !== undefined
+    ) {
+      try {
+        const importedVoiceId = await elevenLabs.importSharedVoice({
+          voiceId: selectedElevenLabsVoice.voiceId,
+          publicOwnerId: selectedElevenLabsVoice.voiceOwnerId,
+          name: selectedElevenLabsVoice.voiceName,
+        });
+        preparedInput = {
+          ...input,
+          settings: {
+            ...input.settings,
+            elevenlabs: {
+              ...selectedElevenLabsVoice,
+              voiceId: importedVoiceId,
+              voiceSource: "account",
+            },
+          },
+        };
+      } catch (error) {
+        throw new VoiceProviderUnavailableError(
+          error instanceof Error
+            ? error.message
+            : "Não foi possível adicionar a voz brasileira.",
+        );
+      }
+    }
+
+    const leadId = preparedInput.leadId ?? createLeadId();
     leadStore.set({
       id: leadId,
-      to: input.to,
-      ...(input.firstName === undefined
+      to: preparedInput.to,
+      ...(preparedInput.firstName === undefined
         ? {}
-        : { firstName: input.firstName }),
-      ...(input.instructions === undefined
+        : { firstName: preparedInput.firstName }),
+      ...(preparedInput.instructions === undefined
         ? {}
-        : { instructions: input.instructions }),
-      ...(input.settings === undefined
+        : { instructions: preparedInput.instructions }),
+      ...(preparedInput.settings === undefined
         ? {}
-        : { settings: input.settings }),
+        : { settings: preparedInput.settings }),
       createdAt: Date.now(),
     });
 
     const query = new URLSearchParams({ leadId });
     const call = await telephony.createCall({
-      to: input.to,
+      to: preparedInput.to,
       from: config.twilio.phoneNumber,
       twimlUrl: `${config.publicBaseUrl}/twilio/connect-agent?${query.toString()}`,
       statusCallbackUrl: `${config.publicBaseUrl}/twilio/call-status`,
       timeLimitSeconds:
-        input.settings?.maxCallDurationSeconds ??
+        preparedInput.settings?.maxCallDurationSeconds ??
         config.maxCallDurationSeconds,
     });
 
     callHistory.add({
       callSid: call.sid,
       leadId,
-      ...(input.firstName === undefined
+      ...(preparedInput.firstName === undefined
         ? {}
-        : { firstName: input.firstName }),
-      to: input.to,
+        : { firstName: preparedInput.firstName }),
+      to: preparedInput.to,
       status: call.status,
       createdAt: Date.now(),
     });
@@ -285,6 +322,62 @@ export function createApp(dependencies: Dependencies) {
               ? error.message
               : "Não foi possível carregar as opções do ElevenLabs.",
         });
+      }
+    },
+  );
+
+  app.post(
+    "/api/dashboard/elevenlabs/preview",
+    requireLocalRequest,
+    requireDashboardMutation,
+    async (request, response, next) => {
+      try {
+        if (elevenLabs === undefined) {
+          throw new VoiceProviderUnavailableError(
+            "ElevenLabs ainda não está configurado no servidor.",
+          );
+        }
+
+        const input = elevenLabsPreviewSchema.parse(request.body);
+        let voiceId = input.voiceId;
+        if (
+          input.voiceSource === "library" &&
+          input.voiceOwnerId !== undefined
+        ) {
+          voiceId = await elevenLabs.importSharedVoice({
+            voiceId: input.voiceId,
+            publicOwnerId: input.voiceOwnerId,
+            name: input.voiceName,
+          });
+        }
+
+        const preview = await elevenLabs.generateVoicePreview({
+          voiceId,
+          text: input.text,
+          modelId: input.modelId,
+          stability: input.stability,
+          speed: input.speed,
+          similarityBoost: input.similarityBoost,
+        });
+        response
+          .set({
+            "Cache-Control": "no-store",
+            "Content-Type": preview.contentType,
+            "X-LipePay-Voice-Id": voiceId,
+          })
+          .send(Buffer.from(preview.audio));
+      } catch (error) {
+        if (error instanceof ZodError) {
+          next(error);
+          return;
+        }
+        next(
+          new VoiceProviderUnavailableError(
+            error instanceof Error
+              ? error.message
+              : "Não foi possível gerar a amostra da voz.",
+          ),
+        );
       }
     },
   );
@@ -618,7 +711,8 @@ function setDashboardSecurityHeaders(response: Response): void {
     "Cache-Control": "no-store",
     "Content-Security-Policy":
       "default-src 'self'; base-uri 'none'; form-action 'self'; " +
-      "frame-ancestors 'none'; img-src 'self' data:; media-src https:; " +
+      "frame-ancestors 'none'; img-src 'self' data:; " +
+      "media-src 'self' https: blob:; " +
       "script-src 'self'; style-src 'self'",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
