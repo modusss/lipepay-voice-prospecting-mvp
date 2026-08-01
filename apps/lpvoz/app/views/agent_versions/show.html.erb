@@ -1,0 +1,19 @@
+<% content_for :title, "#{@agent.name} v#{@version.version_number} — LPvoz" %>
+<% snapshot = @version.snapshot %>
+
+<div class="mx-auto max-w-5xl">
+  <%= link_to "← Voltar para #{@agent.name}", agent_path(@agent), class: "text-sm font-bold text-emerald-700" %>
+  <header class="mt-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div><p class="text-sm font-bold uppercase tracking-wider text-emerald-600">Snapshot imutável</p><h1 class="mt-2 text-3xl font-black text-slate-950"><%= @agent.name %> · versão <%= @version.version_number %></h1></div>
+      <div class="text-right text-sm text-slate-500"><p><%= format_local_datetime(@version.published_at) %></p><p class="mt-1">por <%= @version.published_by.name %></p></div>
+    </div>
+  </header>
+
+  <div class="mt-6 space-y-6">
+    <% [["Instruções", "instructions"], ["Mensagem inicial", "initial_message"], ["Roteiro", "script"], ["Conhecimento", "knowledge_base"]].each do |title, key| %>
+      <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 class="font-black text-slate-950"><%= title %></h2><div class="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-700"><%= snapshot[key].presence || "Não informado." %></div></section>
+    <% end %>
+    <section class="rounded-2xl border border-slate-200 bg-slate-950 p-6 text-slate-100 shadow-sm"><h2 class="font-black">Snapshot técnico</h2><pre class="mt-4 overflow-x-auto whitespace-pre-wrap text-xs leading-6 text-slate-300"><%= JSON.pretty_generate(snapshot) %></pre></section>
+  </div>
+</div>

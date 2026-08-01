@@ -5,7 +5,7 @@ class ApplicationController < ActionController::Base
   # Only allow modern browsers supporting webp images, web push, badges, import maps, CSS nesting, and CSS :has.
   allow_browser versions: :modern
 
-  helper_method :current_user, :current_workspace, :current_membership, :can_manage_tasks?
+  helper_method :current_user, :current_workspace, :current_membership, :can_manage_operation?, :can_manage_tasks?
 
   private
     def current_user
@@ -21,6 +21,10 @@ class ApplicationController < ActionController::Base
     end
 
     def can_manage_tasks?
+      can_manage_operation?
+    end
+
+    def can_manage_operation?
       current_membership&.owner? || current_membership&.admin? || current_membership&.operator?
     end
 

@@ -5,6 +5,42 @@ Rails.application.routes.draw do
   resources :passwords, only: %i[new create edit update], param: :token, path: "senha"
 
   resource :dashboard, only: :show, controller: "dashboard"
+  resources :agents, path: "agentes" do
+    member do
+      post :publish
+      post :archive
+      post :restore
+    end
+    resources :versions, only: :show, controller: "agent_versions", path: "versoes"
+  end
+  resources :flows, path: "fluxos", controller: "cadences" do
+    member do
+      post :publish
+      post :archive
+      post :restore
+    end
+    resources :steps, only: %i[create edit update destroy], controller: "cadence_steps", path: "etapas" do
+      member do
+        post :move_up
+        post :move_down
+      end
+    end
+    resources :versions, only: :show, controller: "cadence_versions", path: "versoes"
+  end
+  resources :contacts, path: "contatos" do
+    member do
+      post :suppress
+      post :restore
+    end
+  end
+  resources :campaigns, path: "campanhas" do
+    member do
+      post :activate
+      post :pause
+      post :complete
+      post :archive
+    end
+  end
   resources :tasks, path: "tarefas", controller: "operation_tasks" do
     member do
       post :start

@@ -1,0 +1,10 @@
+<% content_for :title, "Editar #{@agent.name} — LPvoz" %>
+
+<div class="mx-auto max-w-6xl">
+  <header class="mb-7">
+    <%= link_to "← Voltar para o agente", agent_path(@agent), class: "text-sm font-bold text-emerald-700" %>
+    <h1 class="mt-3 text-3xl font-black tracking-tight text-slate-950">Editar agente</h1>
+    <p class="mt-2 text-slate-500">As alterações serão publicadas somente quando você criar uma nova versão.</p>
+  </header>
+  <%= render "form", agent: @agent %>
+</div>

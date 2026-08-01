@@ -1,0 +1,14 @@
+<%= form_with model: cadence, url: cadence.persisted? ? flow_path(cadence) : flows_path, class: "space-y-6" do |form| %>
+  <% if cadence.errors.any? %><div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"><p class="font-bold">Revise os campos:</p><ul class="mt-2 list-disc pl-5"><% cadence.errors.full_messages.each do |message| %><li><%= message %></li><% end %></ul></div><% end %>
+  <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="text-lg font-black text-slate-950">Configuração do fluxo</h2>
+    <div class="mt-5 grid gap-5 md:grid-cols-2">
+      <label class="block"><span class="text-sm font-bold text-slate-700">Nome</span><%= form.text_field :name, required: true, placeholder: "Ex.: Qualificação e retorno", class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-emerald-500" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Identificador</span><%= form.text_field :slug, placeholder: "gerado-a-partir-do-nome", class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Gatilho</span><%= form.select :trigger_type, Cadence.trigger_types.keys.map { |value| [cadence_trigger_label(value), value] }, {}, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Agente padrão</span><%= form.collection_select :agent_id, @agents, :id, :name, { include_blank: "Selecione um agente" }, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %><span class="mt-2 block text-xs text-slate-500">Fluxos com ligação exigem um agente publicado.</span></label>
+    </div>
+    <label class="mt-5 block"><span class="text-sm font-bold text-slate-700">Descrição</span><%= form.text_area :description, rows: 4, placeholder: "Explique quando este fluxo deve ser usado e qual resultado procura.", class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+  </section>
+  <div class="flex justify-end gap-3"><%= link_to "Cancelar", cadence.persisted? ? flow_path(cadence) : flows_path, class: "rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-600" %><%= form.submit cadence.persisted? ? "Salvar configurações" : "Criar fluxo", class: "rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-500" %></div>
+<% end %>

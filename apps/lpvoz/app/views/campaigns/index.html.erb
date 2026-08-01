@@ -1,0 +1,17 @@
+<% content_for :title, "Campanhas — LPvoz" %>
+
+<div class="flex flex-col gap-7">
+  <header class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div><p class="text-sm font-bold uppercase tracking-[0.18em] text-emerald-600">Execução controlada</p><h1 class="mt-2 text-3xl font-black tracking-tight">Campanhas</h1><p class="mt-2 text-slate-500">Organize contatos autorizados, agente, fluxo, janela e progresso da operação.</p></div>
+    <% if can_manage_operation? %><%= link_to "+ Criar campanha", new_campaign_path, class: "rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-500" %><% end %>
+  </header>
+
+  <section class="grid grid-cols-2 gap-3 lg:grid-cols-6"><% Campaign.statuses.each_key do |status| %><%= link_to campaigns_path(status: status), class: "rounded-xl border border-slate-200 bg-white p-4 shadow-sm hover:border-emerald-300" do %><p class="text-xs font-bold uppercase tracking-wide text-slate-400"><%= campaign_status_label(status) %></p><p class="mt-2 text-2xl font-black"><%= @status_counts.fetch(status, 0) %></p><% end %><% end %></section>
+
+  <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <%= form_with url: campaigns_path, method: :get, class: "grid gap-3 border-b border-slate-100 p-5 md:grid-cols-[1fr_220px_auto]" do |form| %><%= form.search_field :query, value: params[:query], placeholder: "Buscar campanha", class: "rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emerald-500" %><%= form.select :status, options_for_select([["Todos os status", ""]] + Campaign.statuses.keys.map { |value| [campaign_status_label(value), value] }, params[:status]), {}, class: "rounded-xl border border-slate-300 px-4 py-3 text-sm" %><%= form.submit "Filtrar", class: "rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white" %><% end %>
+    <% if @campaigns.any? %>
+      <div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-100"><thead class="bg-slate-50"><tr class="text-left text-xs font-bold uppercase tracking-wide text-slate-500"><th class="px-6 py-4">Campanha</th><th class="px-6 py-4">Status</th><th class="px-6 py-4">Agente e fluxo</th><th class="px-6 py-4">Contatos</th><th class="px-6 py-4">Início</th><th class="px-6 py-4 text-right">Ação</th></tr></thead><tbody class="divide-y divide-slate-100"><% @campaigns.each do |campaign| %><tr class="hover:bg-slate-50"><td class="px-6 py-4"><p class="font-bold"><%= campaign.name %></p><p class="mt-1 text-sm text-slate-500"><%= campaign_channel_label(campaign.channel_mode) %></p></td><td class="px-6 py-4"><%= campaign_status_badge(campaign.status) %></td><td class="px-6 py-4"><p class="text-sm font-semibold text-slate-700"><%= campaign.agent&.name || "Sem agente" %></p><p class="mt-1 text-sm text-slate-500"><%= campaign.cadence&.name || "Sem fluxo" %></p></td><td class="px-6 py-4 text-sm font-bold"><%= campaign.campaign_contacts.size %></td><td class="whitespace-nowrap px-6 py-4 text-sm text-slate-600"><%= format_local_datetime(campaign.starts_at) %></td><td class="px-6 py-4 text-right"><%= link_to "Abrir", campaign_path(campaign), class: "text-sm font-bold text-emerald-700" %></td></tr><% end %></tbody></table></div>
+    <% else %><div class="px-6 py-16 text-center"><p class="font-bold text-slate-700">Nenhuma campanha encontrada.</p><p class="mt-2 text-sm text-slate-500">Crie uma campanha controlada a partir de um agente e um fluxo publicados.</p></div><% end %>
+  </section>
+</div>

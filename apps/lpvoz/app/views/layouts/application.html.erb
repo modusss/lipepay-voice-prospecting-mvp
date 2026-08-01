@@ -44,15 +44,22 @@
                 class: "flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold #{request.path.start_with?(tasks_path) ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:bg-white/5 hover:text-white"}" do %>
                 <span class="mr-3">✓</span> Tarefas
               <% end %>
-              <span class="flex cursor-not-allowed items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600" title="Próximo marco">
+              <%= link_to agents_path,
+                class: "flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold #{request.path.start_with?(agents_path) ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:bg-white/5 hover:text-white"}" do %>
                 <span class="mr-3">◎</span> Agentes
-              </span>
-              <span class="flex cursor-not-allowed items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600" title="Próximo marco">
+              <% end %>
+              <%= link_to flows_path,
+                class: "flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold #{request.path.start_with?(flows_path) ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:bg-white/5 hover:text-white"}" do %>
+                <span class="mr-3">⑂</span> Fluxos
+              <% end %>
+              <%= link_to campaigns_path,
+                class: "flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold #{request.path.start_with?(campaigns_path) ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:bg-white/5 hover:text-white"}" do %>
                 <span class="mr-3">◈</span> Campanhas
-              </span>
-              <span class="flex cursor-not-allowed items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600" title="Próximo marco">
+              <% end %>
+              <%= link_to contacts_path,
+                class: "flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold #{request.path.start_with?(contacts_path) ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:bg-white/5 hover:text-white"}" do %>
                 <span class="mr-3">◌</span> Contatos
-              </span>
+              <% end %>
             </div>
           </div>
 
@@ -87,6 +94,10 @@
                 <div class="flex gap-3 text-xs font-semibold lg:hidden">
                   <%= link_to "Dashboard", dashboard_path, class: "text-emerald-700" %>
                   <%= link_to "Tarefas", tasks_path, class: "text-emerald-700" %>
+                  <%= link_to "Agentes", agents_path, class: "text-emerald-700" %>
+                  <%= link_to "Fluxos", flows_path, class: "text-emerald-700" %>
+                  <%= link_to "Campanhas", campaigns_path, class: "text-emerald-700" %>
+                  <%= link_to "Contatos", contacts_path, class: "text-emerald-700" %>
                 </div>
               </div>
             </div>
@@ -115,4 +126,3 @@
     </div>
   </body>
 </html>
-

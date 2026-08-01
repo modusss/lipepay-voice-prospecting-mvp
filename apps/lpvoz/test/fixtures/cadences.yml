@@ -1,0 +1,18 @@
+qualification:
+  workspace: lipepay
+  created_by: one
+  agent: sales
+  name: Qualificação e retorno
+  slug: qualificacao-retorno
+  description: Liga, aguarda e envia uma mensagem quando não houver atendimento.
+  status: draft
+  trigger_type: contact_added
+
+other_workspace:
+  workspace: other
+  created_by: two
+  agent: other_workspace
+  name: Fluxo isolado
+  slug: fluxo-isolado
+  status: draft
+  trigger_type: manual

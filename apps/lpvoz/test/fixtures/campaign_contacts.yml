@@ -1,0 +1,13 @@
+pilot_authorized:
+  workspace: lipepay
+  campaign: pilot
+  contact: authorized
+  status: eligible
+  attempts_count: 0
+
+other_entry:
+  workspace: other
+  campaign: other_workspace
+  contact: other_workspace
+  status: pending
+  attempts_count: 0

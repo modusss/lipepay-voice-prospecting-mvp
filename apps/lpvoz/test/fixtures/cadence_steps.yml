@@ -1,0 +1,32 @@
+call:
+  cadence: qualification
+  workspace: lipepay
+  name: Realizar ligação
+  description: Primeira tentativa de contato.
+  step_type: phone_call
+  position: 1
+  configuration: {"outcome": "qualificado"}
+
+wait:
+  cadence: qualification
+  workspace: lipepay
+  name: Aguardar duas horas
+  step_type: wait
+  position: 2
+  configuration: {"wait_amount": "2", "wait_unit": "horas"}
+
+message:
+  cadence: qualification
+  workspace: lipepay
+  name: Enviar WhatsApp
+  step_type: whatsapp_message
+  position: 3
+  configuration: {"message_template": "retorno_autorizado"}
+
+other_workspace:
+  cadence: other_workspace
+  workspace: other
+  name: Encerrar
+  step_type: end_flow
+  position: 1
+  configuration: {}

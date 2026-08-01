@@ -1,0 +1,26 @@
+pilot:
+  workspace: lipepay
+  created_by: one
+  agent: sales
+  cadence: qualification
+  name: Piloto de qualificação
+  slug: piloto-qualificacao
+  description: Campanha de teste.
+  status: draft
+  channel_mode: multichannel
+  timezone: America/Bahia
+  starts_at: <%= 1.day.from_now %>
+  ends_at: <%= 5.days.from_now %>
+  settings: {}
+
+other_workspace:
+  workspace: other
+  created_by: two
+  agent: other_workspace
+  cadence: other_workspace
+  name: Campanha isolada
+  slug: campanha-isolada
+  status: draft
+  channel_mode: voice
+  timezone: America/Bahia
+  settings: {}

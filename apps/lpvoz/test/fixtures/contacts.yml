@@ -1,0 +1,33 @@
+authorized:
+  workspace: lipepay
+  created_by: one
+  name: Ana Teste
+  phone_e164: "+5571900000201"
+  email: ana@example.test
+  status: active
+  consent_status: granted
+  source: Formulário
+  tags: ["salvador"]
+  metadata: {}
+  consented_at: <%= 2.days.ago %>
+
+pending:
+  workspace: lipepay
+  created_by: one
+  name: Bruno Teste
+  phone_e164: "+5571900000202"
+  status: active
+  consent_status: pending
+  source: Importação
+  tags: []
+  metadata: {}
+
+other_workspace:
+  workspace: other
+  created_by: two
+  name: Contato isolado
+  phone_e164: "+5571900000299"
+  status: active
+  consent_status: granted
+  tags: []
+  metadata: {}

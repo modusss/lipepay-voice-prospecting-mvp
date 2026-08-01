@@ -1,0 +1,77 @@
+<%= form_with model: agent, class: "space-y-6" do |form| %>
+  <% if agent.errors.any? %>
+    <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+      <p class="font-bold">Revise os campos:</p>
+      <ul class="mt-2 list-disc pl-5"><% agent.errors.full_messages.each do |message| %><li><%= message %></li><% end %></ul>
+    </div>
+  <% end %>
+
+  <nav class="sticky top-20 z-10 flex gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur">
+    <% [["geral", "Geral"], ["instrucoes", "Instruções"], ["conhecimento", "Conhecimento"], ["voz", "Voz e modelo"], ["dados", "Dados"], ["resultados", "Classificações"]].each do |anchor, label| %>
+      <a href="#<%= anchor %>" class="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-bold text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"><%= label %></a>
+    <% end %>
+  </nav>
+
+  <section id="geral" class="scroll-mt-36 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="text-lg font-black text-slate-950">Identidade do agente</h2>
+    <div class="mt-5 grid gap-5 md:grid-cols-2">
+      <label class="block"><span class="text-sm font-bold text-slate-700">Nome</span><%= form.text_field :name, required: true, placeholder: "Ex.: Laura · Qualificação", class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-emerald-500" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Identificador</span><%= form.text_field :slug, placeholder: "gerado-a-partir-do-nome", class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-emerald-500" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Modo de atendimento</span><%= form.select :channel_mode, Agent.channel_modes.keys.map { |value| [agent_channel_label(value), value] }, {}, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Idioma</span><%= form.select :language, [["Português do Brasil", "pt-BR"], ["Português", "pt-PT"], ["Inglês", "en-US"]], {}, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+    </div>
+    <label class="mt-5 block"><span class="text-sm font-bold text-slate-700">Descrição interna</span><%= form.text_area :description, rows: 3, placeholder: "Objetivo do agente e onde ele será utilizado.", class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-emerald-500" %></label>
+  </section>
+
+  <section id="instrucoes" class="scroll-mt-36 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="text-lg font-black text-slate-950">Instruções e roteiro</h2>
+    <p class="mt-1 text-sm text-slate-500">Defina o comportamento, os limites e a sequência esperada da conversa.</p>
+    <label class="mt-5 block"><span class="text-sm font-bold text-slate-700">Instruções do sistema</span><%= form.text_area :instructions, rows: 10, placeholder: "Você é uma assistente virtual...", class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm outline-none focus:border-emerald-500" %></label>
+    <label class="mt-5 block"><span class="text-sm font-bold text-slate-700">Mensagem inicial</span><%= form.text_area :initial_message, rows: 3, placeholder: "Olá, {{primeiro_nome}}...", class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-emerald-500" %></label>
+    <label class="mt-5 block"><span class="text-sm font-bold text-slate-700">Roteiro operacional</span><%= form.text_area :script, rows: 10, placeholder: "1. Abertura\n2. Qualificação\n3. Próxima ação", class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm outline-none focus:border-emerald-500" %></label>
+  </section>
+
+  <section id="conhecimento" class="scroll-mt-36 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="text-lg font-black text-slate-950">Base de conhecimento</h2>
+    <p class="mt-1 text-sm text-slate-500">Conteúdo que o agente pode consultar durante a conversa.</p>
+    <%= form.text_area :knowledge_base, rows: 14, placeholder: "Produtos, perguntas frequentes, regras comerciais e tratamento de objeções...", class: "mt-5 w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm outline-none focus:border-emerald-500" %>
+  </section>
+
+  <section id="voz" class="scroll-mt-36 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="text-lg font-black text-slate-950">Voz e modelo</h2>
+    <div class="mt-5 grid gap-5 md:grid-cols-3">
+      <label class="block"><span class="text-sm font-bold text-slate-700">Provedor</span><%= form.select :provider, Agent.providers.keys.map { |value| [agent_provider_label(value), value] }, {}, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Modelo</span><%= form.text_field :llm_model, required: true, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Voz</span><%= form.text_field :voice_name, required: true, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Temperatura</span><%= form.number_field :temperature, value: agent.settings["temperature"], min: 0, max: 2, step: 0.1, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Máximo de tokens</span><%= form.number_field :max_response_tokens, value: agent.settings["max_response_tokens"], min: 50, max: 4_000, step: 50, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Velocidade da fala</span><%= form.number_field :speaking_speed, value: agent.settings["speaking_speed"], min: 0.7, max: 1.2, step: 0.05, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Estabilidade</span><%= form.number_field :stability, value: agent.settings["stability"], min: 0, max: 1, step: 0.05, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+      <label class="block"><span class="text-sm font-bold text-slate-700">Similaridade</span><%= form.number_field :similarity, value: agent.settings["similarity"], min: 0, max: 1, step: 0.05, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></label>
+    </div>
+  </section>
+
+  <section id="dados" class="scroll-mt-36 grid gap-6 lg:grid-cols-2">
+    <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <h2 class="text-lg font-black text-slate-950">Coleta de dados</h2>
+      <p class="mt-1 text-sm text-slate-500">Um campo por linha.</p>
+      <%= form.text_area :collection_fields_text, value: agent.collection_fields.join("\n"), rows: 8, placeholder: "melhor_periodo_retorno\ninteresse_confirmado\nobservacoes", class: "mt-5 w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm" %>
+    </article>
+    <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <h2 class="text-lg font-black text-slate-950">Ferramentas permitidas</h2>
+      <p class="mt-1 text-sm text-slate-500">Uma ferramenta por linha.</p>
+      <%= form.text_area :tools_text, value: agent.tools.join("\n"), rows: 8, placeholder: "consultar_disponibilidade\nagendar_retorno\ntransferir_humano", class: "mt-5 w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm" %>
+    </article>
+  </section>
+
+  <section id="resultados" class="scroll-mt-36 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="text-lg font-black text-slate-950">Classificações possíveis</h2>
+    <p class="mt-1 text-sm text-slate-500">Uma classificação por linha para padronizar os resultados da conversa.</p>
+    <%= form.text_area :outcome_definitions_text, value: agent.outcome_definitions.join("\n"), rows: 7, placeholder: "interessado\ncontato_futuro\nnao_atendeu\nopt_out", class: "mt-5 w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-sm" %>
+  </section>
+
+  <div class="flex justify-end gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <%= link_to "Cancelar", agent.persisted? ? agent_path(agent) : agents_path, class: "rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50" %>
+    <%= form.submit agent.persisted? ? "Salvar rascunho" : "Criar agente", class: "rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-500" %>
+  </div>
+<% end %>

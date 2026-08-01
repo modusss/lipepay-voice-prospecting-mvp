@@ -1,0 +1,64 @@
+<% content_for :title, "Agentes — LPvoz" %>
+
+<div class="flex flex-col gap-7">
+  <header class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div>
+      <p class="text-sm font-bold uppercase tracking-[0.18em] text-emerald-600">Inteligência conversacional</p>
+      <h1 class="mt-2 text-3xl font-black tracking-tight text-slate-950">Agentes</h1>
+      <p class="mt-2 text-slate-500">Configure identidade, conhecimento, roteiro, voz e resultados esperados.</p>
+    </div>
+    <% if can_manage_operation? %>
+      <%= link_to "+ Novo agente", new_agent_path, class: "inline-flex items-center justify-center rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-500" %>
+    <% end %>
+  </header>
+
+  <section class="grid gap-4 sm:grid-cols-3">
+    <% Agent.statuses.each_key do |status| %>
+      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <p class="text-xs font-bold uppercase tracking-wider text-slate-400"><%= agent_status_label(status) %></p>
+        <p class="mt-2 text-3xl font-black text-slate-950"><%= @status_counts.fetch(status, 0) %></p>
+      </article>
+    <% end %>
+  </section>
+
+  <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <%= form_with url: agents_path, method: :get, class: "grid gap-3 border-b border-slate-100 p-5 md:grid-cols-[1fr_220px_220px_auto]" do |form| %>
+      <%= form.search_field :query, value: params[:query], placeholder: "Buscar agente", class: "rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emerald-500" %>
+      <%= form.select :status, options_for_select([["Todos os status", ""]] + Agent.statuses.keys.map { |value| [agent_status_label(value), value] }, params[:status]), {}, class: "rounded-xl border border-slate-300 px-4 py-3 text-sm" %>
+      <%= form.select :provider, options_for_select([["Todos os provedores", ""]] + Agent.providers.keys.map { |value| [agent_provider_label(value), value] }, params[:provider]), {}, class: "rounded-xl border border-slate-300 px-4 py-3 text-sm" %>
+      <%= form.submit "Filtrar", class: "rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white hover:bg-slate-700" %>
+    <% end %>
+
+    <% if @agents.any? %>
+      <div class="divide-y divide-slate-100">
+        <% @agents.each do |agent| %>
+          <%= link_to agent_path(agent), class: "grid gap-4 px-6 py-5 hover:bg-slate-50 md:grid-cols-[1.5fr_0.8fr_0.7fr_auto] md:items-center" do %>
+            <div class="min-w-0">
+              <div class="flex items-center gap-3">
+                <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 font-black text-emerald-700">AI</span>
+                <div class="min-w-0">
+                  <p class="truncate font-bold text-slate-950"><%= agent.name %></p>
+                  <p class="mt-1 truncate text-sm text-slate-500"><%= agent.description.presence || "Sem descrição" %></p>
+                </div>
+              </div>
+            </div>
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Provedor</p>
+              <p class="mt-1 text-sm font-semibold text-slate-700"><%= agent_provider_label(agent.provider) %></p>
+            </div>
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Versão</p>
+              <p class="mt-1 text-sm font-semibold text-slate-700"><%= agent.published_version_number ? "v#{agent.published_version_number}" : "Não publicado" %></p>
+            </div>
+            <%= operation_status_badge(agent.status) %>
+          <% end %>
+        <% end %>
+      </div>
+    <% else %>
+      <div class="px-6 py-16 text-center">
+        <p class="font-bold text-slate-700">Nenhum agente encontrado.</p>
+        <p class="mt-2 text-sm text-slate-500">Crie o primeiro agente para definir como as conversas devem acontecer.</p>
+      </div>
+    <% end %>
+  </section>
+</div>

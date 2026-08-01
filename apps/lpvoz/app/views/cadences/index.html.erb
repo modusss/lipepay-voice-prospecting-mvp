@@ -1,0 +1,42 @@
+<% content_for :title, "Fluxos — LPvoz" %>
+
+<div class="flex flex-col gap-7">
+  <header class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div>
+      <p class="text-sm font-bold uppercase tracking-[0.18em] text-emerald-600">Automação operacional</p>
+      <h1 class="mt-2 text-3xl font-black tracking-tight text-slate-950">Fluxos de cadência</h1>
+      <p class="mt-2 text-slate-500">Combine ligações, WhatsApp, esperas, condições e integrações em uma sequência publicável.</p>
+    </div>
+    <% if can_manage_operation? %><%= link_to "+ Criar fluxo", new_flow_path, class: "rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-500" %><% end %>
+  </header>
+
+  <section class="grid gap-4 sm:grid-cols-3">
+    <% Cadence.statuses.each_key do |status| %>
+      <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase tracking-wider text-slate-400"><%= cadence_status_label(status) %></p><p class="mt-2 text-3xl font-black text-slate-950"><%= @status_counts.fetch(status, 0) %></p></article>
+    <% end %>
+  </section>
+
+  <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <%= form_with url: flows_path, method: :get, class: "grid gap-3 border-b border-slate-100 p-5 md:grid-cols-[1fr_220px_auto]" do |form| %>
+      <%= form.search_field :query, value: params[:query], placeholder: "Buscar fluxo", class: "rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-emerald-500" %>
+      <%= form.select :status, options_for_select([["Todos os status", ""]] + Cadence.statuses.keys.map { |value| [cadence_status_label(value), value] }, params[:status]), {}, class: "rounded-xl border border-slate-300 px-4 py-3 text-sm" %>
+      <%= form.submit "Filtrar", class: "rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white" %>
+    <% end %>
+
+    <% if @cadences.any? %>
+      <div class="divide-y divide-slate-100">
+        <% @cadences.each do |cadence| %>
+          <%= link_to flow_path(cadence), class: "grid gap-4 px-6 py-5 hover:bg-slate-50 md:grid-cols-[1.4fr_0.8fr_0.7fr_0.6fr_auto] md:items-center" do %>
+            <div class="flex min-w-0 items-center gap-3"><span class="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-50 font-black text-violet-700">⑂</span><div class="min-w-0"><p class="truncate font-bold text-slate-950"><%= cadence.name %></p><p class="mt-1 truncate text-sm text-slate-500"><%= cadence.description.presence || "Sem descrição" %></p></div></div>
+            <div><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Gatilho</p><p class="mt-1 text-sm font-semibold text-slate-700"><%= cadence_trigger_label(cadence.trigger_type) %></p></div>
+            <div><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Agente</p><p class="mt-1 truncate text-sm font-semibold text-slate-700"><%= cadence.agent&.name || "Não definido" %></p></div>
+            <div><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Etapas</p><p class="mt-1 text-sm font-semibold text-slate-700"><%= cadence.cadence_steps.size %></p></div>
+            <%= operation_status_badge(cadence.status) %>
+          <% end %>
+        <% end %>
+      </div>
+    <% else %>
+      <div class="px-6 py-16 text-center"><p class="font-bold text-slate-700">Nenhum fluxo encontrado.</p><p class="mt-2 text-sm text-slate-500">Crie uma cadência para transformar tarefas isoladas em uma sequência operacional.</p></div>
+    <% end %>
+  </section>
+</div>

@@ -1,0 +1,17 @@
+<%= form_with model: contact, class: "space-y-6" do |form| %>
+  <% if contact.errors.any? %><div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"><p class="font-bold">Revise os campos:</p><ul class="mt-2 list-disc pl-5"><% contact.errors.full_messages.each do |message| %><li><%= message %></li><% end %></ul></div><% end %>
+
+  <section class="grid gap-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2">
+    <label class="text-sm font-bold text-slate-700">Nome<%= form.text_field :name, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-normal", placeholder: "Nome do contato" %></label>
+    <label class="text-sm font-bold text-slate-700">Telefone E.164<%= form.telephone_field :phone_e164, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-normal", placeholder: "+5571999999999" %></label>
+    <label class="text-sm font-bold text-slate-700">E-mail<%= form.email_field :email, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-normal", placeholder: "contato@exemplo.com" %></label>
+    <label class="text-sm font-bold text-slate-700">Origem<%= form.text_field :source, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-normal", placeholder: "Formulário, CRM, indicação..." %></label>
+    <label class="text-sm font-bold text-slate-700">Status<%= form.select :status, Contact.statuses.keys.map { |value| [contact_status_label(value), value] }, {}, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-normal" %></label>
+    <label class="text-sm font-bold text-slate-700">Consentimento<%= form.select :consent_status, Contact.consent_statuses.keys.map { |value| [contact_consent_label(value), value] }, {}, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-normal" %></label>
+    <label class="text-sm font-bold text-slate-700">Data do consentimento<%= form.datetime_local_field :consented_at, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-normal" %></label>
+    <label class="text-sm font-bold text-slate-700">Tags<%= form.text_field :tags_text, value: contact.tags.join(", "), class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-normal", placeholder: "salvador, varejo, retorno" %></label>
+    <label class="text-sm font-bold text-slate-700 md:col-span-2">Observações<%= form.text_area :notes, rows: 5, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 font-normal", placeholder: "Informações operacionais não sensíveis." %></label>
+  </section>
+
+  <div class="flex justify-end gap-3"><%= link_to "Cancelar", contact.persisted? ? contact_path(contact) : contacts_path, class: "rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold text-slate-700" %><%= form.submit contact.persisted? ? "Salvar contato" : "Criar contato", class: "rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white" %></div>
+<% end %>
