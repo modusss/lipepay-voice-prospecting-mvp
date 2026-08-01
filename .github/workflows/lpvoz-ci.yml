@@ -103,7 +103,7 @@ jobs:
         run: bin/rails db:test:prepare test test:system
 
       - name: Preservar capturas de testes com falha
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: lpvoz-screenshots
