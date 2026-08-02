@@ -4,20 +4,26 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Aprovado para orientar a implementação |
-| Última atualização | 30 de julho de 2026 |
-| Estágio | Fundação iniciada; aplicação Rails LPvoz criada |
+| Status | Visão de longo prazo; subordinada ao roadmap executável do MVP |
+| Última atualização | 2 de agosto de 2026 |
+| Estágio | Fundação iniciada; validação clínica priorizada antes da expansão |
 | Estratégia | Crescimento orgânico, API-first e orientado a casos de uso reais |
 | Aplicação principal | Ruby on Rails |
 | Gateway de voz | Evolução do serviço Node.js/TypeScript existente |
 
-Este documento é a fonte central para as decisões de produto e arquitetura da
-Plataforma de Operações Conversacionais. Ele registra a razão do projeto, seus
-limites, a arquitetura escolhida, os domínios de negócio, o modelo operacional,
-os requisitos de segurança e o roadmap que deve guiar os próximos passos.
+Este documento registra a visão de produto e a arquitetura de longo prazo da
+Plataforma de Operações Conversacionais. A ordem de implementação, os recursos
+congelados e os gates de validação são definidos pelo
+[`MVP_EXECUTION_ROADMAP.md`](MVP_EXECUTION_ROADMAP.md), que tem precedência em
+caso de conflito de sequência ou escopo.
 
 Mudanças relevantes de direção devem atualizar este documento ou ser
 registradas em uma Architecture Decision Record (ADR) vinculada a ele.
+
+> **Decisão vigente:** LPVoz separado, com primeiro corte vertical no
+> `clinic_management`; ligação individual durável antes de cadências,
+> campanhas, WhatsApp próprio ou canvas. Consulte a
+> [ADR 0003](adr/0003-lpvoz-separate-clinical-vertical-slice.md).
 
 ---
 
@@ -51,13 +57,13 @@ O projeto não começará como uma reprodução integral das plataformas usadas
 como referência. O primeiro objetivo é entregar um fluxo pequeno, completo,
 auditável e confiável:
 
-1. cadastrar ou importar contatos autorizados;
-2. inscrevê-los em uma campanha;
-3. realizar uma ligação usando uma versão publicada de um agente;
-4. classificar a conversa e coletar informações;
-5. enviar um acompanhamento autorizado por WhatsApp quando aplicável;
-6. agendar retorno, transferir para atendimento humano ou encerrar;
-7. disponibilizar resultado e status pela interface, API e webhooks.
+1. receber do LPÓticas uma operação clínica individual e idempotente;
+2. realizar a ligação usando uma versão publicada de um agente;
+3. persistir tentativas e eventos sem depender da memória do gateway;
+4. classificar a conversa e coletar somente informações autorizadas;
+5. devolver o resultado ao agendamento correto no LPÓticas;
+6. solicitar fallback de WhatsApp ou handoff humano quando aplicável;
+7. medir custo, qualidade e comparecimento antes de expandir o produto.
 
 ---
 
@@ -231,42 +237,44 @@ como conversa com uma pessoa.
 
 ### 5.1 Cenário
 
-Uma campanha interna de qualificação para contatos previamente autorizados:
+Confirmação e recuperação de comparecimento para agendamentos elegíveis do
+`clinic_management`:
 
-1. contatos entram por CSV ou API;
-2. o sistema valida telefone, consentimento, bloqueios e duplicidade;
-3. a campanha agenda ligações dentro de uma janela permitida;
-4. o agente se identifica como assistente virtual;
-5. o agente confirma interesse e coleta o melhor período para retorno;
-6. a conversa recebe uma classificação;
-7. se não houver atendimento, uma mensagem autorizada de WhatsApp pode ser
-   enviada;
-8. respostas ou pedidos de atendimento são encaminhados para uma pessoa;
-9. o sistema externo recebe eventos por webhook.
+1. o LPÓticas valida telefone, finalidade, horário e bloqueios;
+2. cria uma operação individual no LPVoz com chave de idempotência;
+3. o LPVoz usa uma versão publicada do agente para realizar a ligação;
+4. tentativas e eventos são persistidos e normalizados;
+5. a pessoa atendida é classificada sem confundir status técnico com resultado;
+6. confirmação, reagendamento, pessoa errada e handoff são devolvidos ao
+   LPÓticas;
+7. quando a cadência solicitar fallback, o LPÓticas envia o WhatsApp pelo canal
+   clínico já existente;
+8. o resultado posterior de comparecimento é correlacionado para medir o piloto.
 
 ### 5.2 Limites
 
-- um workspace;
+- um workspace e uma instalação LPÓticas;
 - um número de origem;
 - um agente publicado;
-- uma campanha ativa por vez;
-- até 100 contatos autorizados;
+- operações individuais, sem campanha ativa;
+- coorte pequena, autorizada e monitorada;
 - no máximo duas tentativas de ligação;
-- uma mensagem de acompanhamento;
-- nenhuma informação clínica;
+- uma solicitação de fallback executada pelo LPÓticas;
+- contexto mínimo de identificação e agenda, sem prontuário ou diagnóstico;
 - gravação desativada por padrão;
 - revisão manual dos resultados.
 
 ### 5.3 Critérios de sucesso
 
 - nenhuma ligação duplicada;
-- pausa da campanha interrompe novas tentativas;
-- opt-out bloqueia voz e WhatsApp;
+- reagendamento, cancelamento ou opt-out interrompe novas tentativas;
 - cada tentativa possui estado e custo rastreáveis;
 - classificações e dados coletados são consultáveis;
 - callbacks podem ser reprocessados;
 - falhas têm explicação operacional;
-- o sistema principal consegue criar uma tarefa e receber o resultado;
+- o LPÓticas consegue criar uma operação e receber o resultado correto;
+- eventos repetidos ou fora de ordem não duplicam efeitos nem fazem o estado
+  regredir;
 - não há credenciais de provedores no navegador;
 - toda interação pode ser auditada.
 
@@ -1121,13 +1129,13 @@ Detalhes:
 
 ### 17.6 Decisões de simplificação
 
-Na primeira versão:
+Na expansão da plataforma após o piloto clínico:
 
 - `Contatos` substitui Leads e Hub de Leads;
 - filtros e classificações substituem um funil completo;
 - cadência usa lista ordenada;
 - gráficos usam agregações simples;
-- inbox WhatsApp entra depois da campanha de voz.
+- inbox WhatsApp própria entra somente depois de uma campanha de voz validada.
 
 ---
 
@@ -1345,6 +1353,11 @@ explícita.
 
 ## 21. Roadmap orientado a marcos
 
+Esta seção preserva a evolução candidata da plataforma após validação. Ela não
+é a fila ativa de implementação. O roadmap executável do MVP determina a ordem
+vigente e exige ligação individual, integração clínica e piloto medido antes de
+campanhas ou canais próprios.
+
 O roadmap não é um calendário fixo. Um marco só termina quando seus critérios
 de aceite forem atendidos.
 
@@ -1547,24 +1560,20 @@ sistemas.
 
 ## 22. Ordem concreta dos próximos passos
 
-1. aprovar este documento;
-2. registrar ADR sobre Rails + gateway Node;
-3. definir nomes dos componentes e estrutura do monorepo;
-4. documentar o contrato interno atual;
-5. separar no gateway operações de dashboard e operações de voz;
-6. criar testes de idempotência da chamada;
-7. criar a aplicação Rails;
-8. implementar workspace e autenticação;
-9. implementar contatos, consentimentos e supressões;
-10. implementar agentes e versões;
-11. conectar Rails ao gateway;
-12. persistir a primeira ligação de ponta a ponta;
-13. executar o primeiro caso de uso controlado;
-14. revisar métricas e problemas reais;
-15. autorizar o início do Marco 2.
+1. consolidar o commit divergente no repositório canônico LPVoz;
+2. congelar a expansão de campanhas e canais;
+3. especificar `VoiceOperation`, `CallAttempt`, `CallEvent` e `CallOutcome`;
+4. criar testes de idempotência e eventos fora de ordem;
+5. implementar um adaptador falso sem custo externo;
+6. conectar Rails ao gateway por contrato interno assinado;
+7. persistir a primeira ligação individual de ponta a ponta;
+8. integrar um agendamento de teste do LPÓticas;
+9. acrescentar a cadência mínima e solicitar o WhatsApp existente;
+10. executar e medir o piloto clínico;
+11. autorizar campanhas somente se o gate do piloto for aprovado.
 
-Nenhum Marco 2 deve começar antes da ligação individual persistida e
-auditável funcionar.
+A sequência detalhada e os critérios de saída estão no
+[`MVP_EXECUTION_ROADMAP.md`](MVP_EXECUTION_ROADMAP.md).
 
 ---
 
@@ -1602,8 +1611,12 @@ auditável funcionar.
 9. WhatsApp começa por mensagens e áudios, não chamadas ao vivo.
 10. Opt-out e supressão são centrais e multicanal.
 11. Gravação será opcional e desativada por padrão.
-12. Dados clínicos não entram no primeiro caso de uso.
+12. Prontuário, diagnóstico e prescrição não entram no primeiro caso de uso;
+    somente o contexto mínimo de identificação e agenda é permitido.
 13. O roadmap avança por evidência de uso e critérios de aceite.
+14. LPVoz permanece separado do LPÓticas e inicia por um corte vertical clínico.
+15. WhatsApp do piloto é executado pelo LPÓticas.
+16. Campanhas somente avançam depois da operação individual e do piloto.
 
 ---
 
@@ -1612,19 +1625,14 @@ auditável funcionar.
 Estas decisões devem ser resolvidas próximo ao momento em que se tornarem
 necessárias:
 
-- nome final do produto;
-- monorepo imediato ou reorganização após criar o Rails;
-- Minitest ou RSpec;
-- biblioteca de autenticação;
-- CSS próprio ou Tailwind;
-- provedor inicial do WhatsApp;
 - serviço de object storage;
 - hospedagem;
 - política inicial de retenção;
 - ferramenta de observabilidade;
 - necessidade e momento de PostgreSQL Row Level Security;
 - modelo de handoff humano;
-- CRM inicial a integrar;
+- forma de representar consentimento/base legal por canal e finalidade;
+- valores-alvo e tamanho da coorte do piloto clínico;
 - forma de cobrança futura.
 
 Uma decisão aberta não deve impedir o Marco 0 quando não for necessária para
@@ -1670,9 +1678,10 @@ Uma entrega operacional só está concluída quando:
 ```text
 docs/adr/0001-rails-control-plane-node-media-plane.md
 docs/adr/0002-multi-tenancy-by-workspace.md
-docs/adr/0003-solid-queue-as-initial-job-backend.md
-docs/adr/0004-versioned-agents-and-cadences.md
-docs/adr/0005-idempotent-provider-operations.md
+docs/adr/0003-lpvoz-separate-clinical-vertical-slice.md
+docs/adr/0004-solid-queue-as-initial-job-backend.md
+docs/adr/0005-versioned-agents-and-cadences.md
+docs/adr/0006-idempotent-provider-operations.md
 ```
 
 ### 27.3 Registro de progresso
@@ -1688,17 +1697,25 @@ Cada marco deve possuir:
 
 ### 27.4 Progresso atual
 
-- aplicação Rails 8 criada em `apps/lpvoz`;
+- existem duas cópias do projeto com o mesmo histórico e uma divergência de um
+  commit; a consolidação é o Marco 0 do roadmap executável;
+- aplicação Rails 8 criada em `apps/lpvoz` nas duas cópias;
 - nome do produto definido como **LPvoz**;
 - PostgreSQL, Hotwire, Tailwind e Solid Queue preparados;
 - ADR 0001 registrada para a separação entre plano de controle e plano de mídia;
 - ADR 0002 registrada para multi-tenancy por workspace;
+- ADR 0003 registrada para o LPVoz separado com primeiro corte clínico;
 - login interno sem cadastro público implementado;
 - sessões, recuperação de senha e perfis de membership implementados;
 - dashboard operacional protegido implementado;
 - CRUD de tarefas, filtros, agendamento e transições de status implementados;
 - isolamento de tarefas por workspace coberto por testes;
-- gateway atual preservado na raiz durante a transição.
+- o commit experimental adicional contém agentes, versões, cadências lineares,
+  contatos e campanhas CRUD;
+- campanhas ainda não possuem executor durável de chamadas;
+- gateway atual preservado na raiz durante a transição;
+- operação, tentativa, evento, resultado e custo de voz ainda não formam um
+  fluxo durável de ponta a ponta.
 
 ---
 
@@ -1722,12 +1739,12 @@ Cada marco deve possuir:
 
 O próximo checkpoint permanece exclusivamente de fundação:
 
-1. registrar as ADRs restantes;
-2. especificar o contrato interno de ligação;
-3. decompor o restante do Marco 0 em issues pequenas;
-4. implementar contatos, consentimentos e supressões;
+1. consolidar os repositórios;
+2. congelar as superfícies que não participam do MVP;
+3. especificar o modelo durável e o contrato de ligação;
+4. criar os testes de idempotência e callbacks;
 5. conectar a primeira ligação individual persistida.
 
 O primeiro código da nova plataforma deve estar vinculado a uma entrega do
-Marco 0 ou Marco 1. Recursos pertencentes aos marcos posteriores não devem ser
-antecipados sem uma justificativa registrada.
+M0 ou M1 do roadmap executável. Recursos posteriores não devem ser antecipados
+sem cumprir o gate correspondente.

@@ -4,9 +4,11 @@ Serviço experimental para iniciar uma chamada pela Twilio e conectar a pessoa a
 
 O objetivo desta primeira versão é validar qualidade, latência e fluxo de conversa usando somente números autorizados. Não use este MVP para campanhas ou pacientes reais antes da revisão de consentimento, LGPD, identificação da chamada e regras da Anatel.
 
-O plano aprovado para transformar este MVP em uma plataforma Rails de
-campanhas, WhatsApp e integrações está centralizado em
-[Arquitetura do Produto e Roadmap](docs/PRODUCT_ARCHITECTURE_ROADMAP.md).
+O caminho ativo está no
+[Roadmap executável do MVP](docs/MVP_EXECUTION_ROADMAP.md). A
+[Arquitetura do Produto](docs/PRODUCT_ARCHITECTURE_ROADMAP.md) preserva a visão
+de longo prazo, mas não antecipa campanhas, WhatsApp próprio ou canvas antes da
+validação clínica.
 
 ## Componentes
 
@@ -228,13 +230,15 @@ npm run check
 
 ## Próximas iterações
 
-1. Testar uma chamada para o próprio telefone.
-2. Registrar duração, status final e motivo de falha.
-3. Adicionar ferramenta de transferência para atendente.
-4. Integrar leads e permissões do LipePay.
-5. Persistir consentimento e opt-out.
-6. Implementar limites por clínica, usuário, campanha e horário.
-7. Definir retenção e proteção de transcrições conforme LGPD.
+1. Consolidar os dois repositórios na linha canônica do LPVoz.
+2. Persistir uma operação individual, suas tentativas, eventos e resultado.
+3. Garantir idempotência e callbacks assinados com testes sem chamada paga.
+4. Integrar um agendamento de teste do `clinic_management`.
+5. Adicionar a cadência mínima usando o WhatsApp já existente no LPÓticas.
+6. Executar um piloto controlado e decidir a expansão por métricas.
+
+Campanhas, inbox própria e canvas ficam congelados até os gates correspondentes
+do roadmap executável.
 
 ## Referências
 

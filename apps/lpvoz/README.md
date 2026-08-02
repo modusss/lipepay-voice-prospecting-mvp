@@ -42,6 +42,18 @@ campanhas, tarefas, WhatsApp, resultados, auditoria e custos. O transporte de
 - ativação, pausa e conclusão manual das campanhas;
 - isolamento de tarefas, agentes, fluxos, contatos e campanhas pelo workspace.
 
+## Estado e foco de execução
+
+Este repositório é o destino canônico do produto, mas a implementação
+experimental equivalente possui um commit adicional com estruturas de agentes,
+cadências, contatos e campanhas. O primeiro marco é consolidar essa divergência
+sem manter duas linhas de desenvolvimento.
+
+Depois da consolidação, o caminho crítico é a ligação individual durável.
+Campanhas, canvas, CRM, inbox própria e conexão WhatsApp não devem ser expandidos
+antes dos gates do MVP. Estruturas administrativas existentes não comprovam a
+execução operacional do recurso.
+
 ## Preparação local
 
 O projeto usa a versão definida em `.ruby-version`. O rbenv deve estar
@@ -148,6 +160,8 @@ banco do Rails.
 
 Consulte também:
 
+- [Roadmap executável do MVP](../../docs/MVP_EXECUTION_ROADMAP.md);
 - [Arquitetura e roadmap](../../docs/PRODUCT_ARCHITECTURE_ROADMAP.md);
 - [ADR 0001 — Rails e Node](../../docs/adr/0001-rails-control-plane-node-media-plane.md);
-- [ADR 0002 — Multi-tenancy por workspace](../../docs/adr/0002-multi-tenancy-by-workspace.md).
+- [ADR 0002 — Multi-tenancy por workspace](../../docs/adr/0002-multi-tenancy-by-workspace.md);
+- [ADR 0003 — LPVoz separado e corte clínico](../../docs/adr/0003-lpvoz-separate-clinical-vertical-slice.md).
