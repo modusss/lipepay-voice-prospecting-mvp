@@ -1,4 +1,22 @@
 Rails.application.routes.draw do
+  namespace :api do
+    namespace :internal do
+      resources :voice_events, only: :create
+      resources :call_contexts, only: :create
+      resources :voice_operations, only: :create do
+        post :cancel, on: :member
+      end
+    end
+  end
+
+  scope "/internal/v1", module: "api/internal", as: "internal_v1" do
+    resources :voice_events, only: :create
+    resources :call_contexts, only: :create
+    resources :voice_operations, only: :create do
+      post :cancel, on: :member
+    end
+  end
+
   get "login", to: "sessions#new", as: :new_session
   post "login", to: "sessions#create", as: :session
   delete "logout", to: "sessions#destroy", as: :logout
@@ -31,6 +49,21 @@ Rails.application.routes.draw do
     member do
       post :suppress
       post :restore
+    end
+  end
+  resources :voice_operations, path: "ligacoes", only: %i[index show new create] do
+    member do
+      post :cancel
+      post :outcome
+    end
+  end
+  resources :integrations, path: "integracoes", only: %i[index show new create] do
+    member do
+      post :rotate_secret
+      post :revoke
+    end
+    resources :deliveries, only: [], controller: "integration_deliveries" do
+      post :redeliver, on: :member
     end
   end
   resources :campaigns, path: "campanhas" do

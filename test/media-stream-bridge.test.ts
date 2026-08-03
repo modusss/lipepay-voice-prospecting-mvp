@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import type { AppConfig } from "../src/config.js";
+import type { ControlPlaneGateway } from "../src/contracts.js";
 import { LeadContextStore } from "../src/domain.js";
 import { TwilioRealtimeMediaBridge } from "../src/media-stream-bridge.js";
 
@@ -32,6 +33,7 @@ function createConfig(): AppConfig {
     port: 3000,
     publicBaseUrl: "https://voice.example.test",
     internalApiToken: "internal-token-with-at-least-24-characters",
+    gatewaySharedSecret: "gateway-shared-secret-with-32-characters",
     maxCallDurationSeconds: 180,
     voiceTransport: "media-stream",
     testMode: true,
@@ -321,5 +323,101 @@ describe("TwilioRealtimeMediaBridge", () => {
         },
       },
     });
+  });
+
+  it("publica uma classificação estruturada solicitada pelo agente", async () => {
+    const twilioSocket = new FakeWebSocket();
+    const openAISocket = new FakeWebSocket();
+    const leadStore = new LeadContextStore();
+    const controlPlane: ControlPlaneGateway = {
+      publishEvent: vi.fn().mockResolvedValue(undefined),
+      fetchCallContext: vi.fn().mockResolvedValue(undefined),
+    };
+    leadStore.set({
+      id: "lead-outcome",
+      to: "+5571999999999",
+      operationId: `vop_${"a".repeat(24)}`,
+      attemptId: `cat_${"b".repeat(24)}`,
+      createdAt: Date.now(),
+    });
+    const bridge = new TwilioRealtimeMediaBridge({
+      config: createConfig(),
+      telephony: { validateWebhook: vi.fn().mockReturnValue(true) },
+      leadStore,
+      controlPlane,
+      openAISocketFactory: () => openAISocket as unknown as WebSocket,
+    });
+
+    bridge.handleTwilioConnection(twilioSocket as unknown as WebSocket);
+    twilioSocket.emitJson({
+      event: "start",
+      streamSid: "MZoutcome",
+      start: {
+        streamSid: "MZoutcome",
+        callSid: "CAoutcome",
+        customParameters: { leadId: "lead-outcome" },
+        mediaFormat: {
+          encoding: "audio/x-mulaw",
+          sampleRate: 8_000,
+          channels: 1,
+        },
+      },
+    });
+    openAISocket.emit("open");
+    expect(parseSent(openAISocket)[0]).toMatchObject({
+      session: {
+        tools: [
+          expect.objectContaining({
+            type: "function",
+            name: "record_call_outcome",
+          }),
+        ],
+      },
+    });
+
+    openAISocket.emitJson({
+      type: "response.done",
+      response: {
+        output: [
+          {
+            type: "function_call",
+            name: "record_call_outcome",
+            call_id: "call_outcome_1",
+            arguments: JSON.stringify({
+              classification: "confirmed",
+              identity_status: "confirmed",
+              summary: "Comparecimento confirmado.",
+              collected_data: { appointment_confirmed: true },
+              confidence: 0.96,
+              needs_review: false,
+              next_action: "end",
+            }),
+          },
+        ],
+      },
+    });
+
+    await vi.waitFor(() => {
+      expect(controlPlane.publishEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event_id: "openai_call_outcome_1_outcome",
+          event_type: "call.outcome_submitted",
+          operation_id: `vop_${"a".repeat(24)}`,
+          attempt_id: `cat_${"b".repeat(24)}`,
+          data: expect.objectContaining({ classification: "confirmed" }),
+        }),
+      );
+    });
+    expect(parseSent(openAISocket)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "conversation.item.create",
+          item: expect.objectContaining({
+            type: "function_call_output",
+            call_id: "call_outcome_1",
+          }),
+        }),
+      ]),
+    );
   });
 });

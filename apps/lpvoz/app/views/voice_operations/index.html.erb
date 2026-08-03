@@ -1,0 +1,45 @@
+<% content_for :title, "Ligações — LPvoz" %>
+
+<div class="flex flex-col gap-7">
+  <header class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div>
+      <p class="text-sm font-bold uppercase tracking-[0.18em] text-emerald-600">Operação durável</p>
+      <h1 class="mt-2 text-3xl font-black tracking-tight text-slate-950">Ligações</h1>
+      <p class="mt-2 text-slate-500">Cada linha representa uma intenção idempotente, com tentativas e eventos auditáveis.</p>
+    </div>
+    <% if can_manage_operation? %>
+      <%= link_to "+ Nova ligação", new_voice_operation_path, class: "rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-500" %>
+    <% end %>
+  </header>
+
+  <section class="grid gap-4 sm:grid-cols-4">
+    <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Total</p><p class="mt-2 text-3xl font-black"><%= current_workspace.voice_operations.count %></p></article>
+    <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Em andamento</p><p class="mt-2 text-3xl font-black text-sky-600"><%= @status_counts.values_at("dispatching", "in_progress", "awaiting_outcome").compact.sum %></p></article>
+    <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Concluídas</p><p class="mt-2 text-3xl font-black text-emerald-600"><%= @status_counts.fetch("completed", 0) %></p></article>
+    <article class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase tracking-wider text-slate-400">Falhas</p><p class="mt-2 text-3xl font-black text-rose-600"><%= @status_counts.fetch("failed", 0) %></p></article>
+  </section>
+
+  <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <% if @voice_operations.any? %>
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-100">
+          <thead class="bg-slate-50"><tr class="text-left text-xs font-bold uppercase tracking-wide text-slate-500"><th class="px-6 py-4">Referência</th><th class="px-6 py-4">Contato</th><th class="px-6 py-4">Estado</th><th class="px-6 py-4">Tentativas</th><th class="px-6 py-4">Resultado</th><th class="px-6 py-4 text-right">Ação</th></tr></thead>
+          <tbody class="divide-y divide-slate-100">
+            <% @voice_operations.each do |operation| %>
+              <tr class="hover:bg-slate-50">
+                <td class="px-6 py-4"><p class="font-bold"><%= operation.external_reference %></p><p class="mt-1 font-mono text-xs text-slate-400"><%= operation.public_id %></p></td>
+                <td class="px-6 py-4 text-sm"><p class="font-semibold"><%= operation.contact&.name || operation.contact_snapshot["display_name"] || "Contato externo" %></p><p class="text-slate-400"><%= mask_phone(operation.phone_e164) %></p></td>
+                <td class="px-6 py-4"><%= voice_operation_status_badge(operation.status) %></td>
+                <td class="px-6 py-4 text-sm font-bold"><%= operation.call_attempts.size %></td>
+                <td class="px-6 py-4 text-sm"><%= operation.call_outcome&.classification || "—" %></td>
+                <td class="px-6 py-4 text-right"><%= link_to "Abrir", voice_operation_path(operation), class: "text-sm font-bold text-emerald-700" %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% else %>
+      <div class="px-6 py-16 text-center"><p class="font-bold text-slate-700">Nenhuma operação criada.</p><p class="mt-2 text-sm text-slate-500">Comece por uma ligação individual para um contato autorizado.</p></div>
+    <% end %>
+  </section>
+</div>

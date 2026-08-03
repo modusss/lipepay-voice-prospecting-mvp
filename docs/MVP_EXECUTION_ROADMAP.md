@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Aprovado para execução |
+| Status | LPVoz implementado até o gate de integração/piloto externo |
 | Atualizado em | 2 de agosto de 2026 |
 | Caso de uso inicial | Confirmação e recuperação de comparecimento clínico |
 | Produto integrador inicial | LPÓticas / `clinic_management` |
@@ -47,10 +47,10 @@ atualizado quando a consolidação ou um marco alterar o que realmente existe.
 
 | Componente | Estado atual | Consequência |
 | --- | --- | --- |
-| `modusss/LPVoz` | Base Rails, autenticação, workspaces e tarefas; gateway experimental na raiz | Repositório de destino, ainda sem domínio durável de chamadas |
-| `modusss/lipepay-voice-prospecting-mvp` | Mesmo histórico, um commit à frente; inclui agentes, versões, cadências lineares, contatos e campanhas CRUD | Fonte para consolidação, não segundo produto ativo |
-| Voice Gateway | Twilio, OpenAI Realtime, ElevenLabs, allowlist e verificação de webhooks | Transporte aproveitável, mas o contexto e o histórico ainda são voláteis |
-| Campanhas | Estrutura administrativa sem executor durável de chamadas | Não pode ser tratada como operação validada |
+| `modusss/LPVoz` | Repositório canônico com operação individual durável, integração por tenant, cadência clínica linear e painel factual | Pronto para o teste integrado com o LPÓticas |
+| `modusss/lipepay-voice-prospecting-mvp` | Fonte histórica do commit já incorporado ao LPVoz | Não deve receber novas features |
+| Voice Gateway | Contrato interno assinado, Twilio, OpenAI Realtime, ElevenLabs, allowlist, recuperação de contexto no Rails e resultado estruturado | Plano de mídia não é fonte oficial de estado de negócio |
+| Campanhas | Estrutura administrativa congelada e fora da navegação principal | Continua bloqueada até aprovação do piloto M4 |
 | LPÓticas | Domínio clínico, agenda e WhatsApp Evolution/Meta já existentes | Continua fonte oficial desses dados e executa o fallback de WhatsApp |
 
 ## 3. Regra de produto
@@ -196,6 +196,7 @@ Resultado de negócio, separado do status técnico:
 ```http
 POST /internal/v1/voice_operations
 Idempotency-Key: clinic-appointment-<opaque-id>-confirmation-v1
+X-LPvoz-Installation: lpi_<opaque-id>
 X-LPvoz-Timestamp: 2026-08-02T14:00:00Z
 X-LPvoz-Signature: sha256=<signature>
 Content-Type: application/json
@@ -206,6 +207,7 @@ Content-Type: application/json
   "external_reference": "appointment_<opaque-id>",
   "purpose": "appointment_confirmation",
   "agent_key": "clinic_confirmation",
+  "cadence_key": "clinic-confirmation-v1",
   "scheduled_for": "2026-08-03T09:00:00-03:00",
   "contact": {
     "phone": "+5577000000000",
@@ -215,9 +217,6 @@ Content-Type: application/json
     "appointment_date": "2026-08-04",
     "appointment_time": "14:30",
     "service_location_name": "Unidade Centro"
-  },
-  "callback": {
-    "url": "https://tenant.example/api/lpvoz/events"
   }
 }
 ```
@@ -284,6 +283,9 @@ Não haverá linguagem genérica de expressões nem nós executáveis arbitrári
 
 ### M0 — Consolidar os repositórios
 
+**Estado:** concluído localmente em 2 de agosto de 2026; publicação remota ainda
+depende de push explícito.
+
 **Objetivo:** existir uma única linha de desenvolvimento.
 
 **Entregas:**
@@ -299,6 +301,8 @@ Não haverá linguagem genérica de expressões nem nós executáveis arbitrári
 nenhuma feature continua sendo criada em paralelo.
 
 ### M1 — Ligação individual durável
+
+**Estado:** concluído no LPVoz em 2 de agosto de 2026.
 
 **Objetivo:** completar uma operação individual sem depender de memória local.
 
@@ -319,6 +323,9 @@ teste padrão roda sem chamada paga.
 
 ### M2 — Integração clínica vertical
 
+**Estado:** lado LPVoz concluído; gate ponta a ponta aguarda implementação do
+consumer e teste com agendamento fictício no LPÓticas.
+
 **Objetivo:** o LPÓticas solicitar uma ligação e receber um resultado utilizável.
 
 **Entregas:**
@@ -337,6 +344,9 @@ necessário.
 
 ### M3 — Cadência mínima e WhatsApp existente
 
+**Estado:** runtime LPVoz concluído; envio real e cancelamento originado no
+LPÓticas aguardam o teste integrado do M2.
+
 **Objetivo:** recuperar não atendimento sem criar outro produto de mensagens.
 
 **Entregas:**
@@ -352,6 +362,10 @@ WhatsApp é enviado pelo canal já selecionado no LPÓticas; reagendamento ou
 opt-out cancela ações pendentes.
 
 ### M4 — Piloto controlado e medição
+
+**Estado:** funil factual, custos e revisão estão preparados no LPVoz; pacientes
+reais, metas e decisão do piloto permanecem bloqueados por validação operacional
+e jurídica externa.
 
 **Objetivo:** decidir com evidências se voz melhora o comparecimento.
 
@@ -458,18 +472,39 @@ Um marco só termina quando:
 
 ## 13. Ordem imediata do backlog
 
-1. consolidar o commit divergente no repositório LPVoz;
-2. congelar expansão de campanhas e canais;
-3. especificar `VoiceOperation`, `CallAttempt`, `CallEvent` e `CallOutcome`;
-4. escrever testes de idempotência e eventos fora de ordem;
-5. implementar o adaptador falso;
-6. persistir uma ligação individual do início ao resultado;
-7. fechar o contrato clínico com fixtures versionadas;
-8. integrar um agendamento de teste do LPÓticas;
-9. adicionar a cadência mínima;
-10. preparar e medir o piloto.
+1. ~~congelar expansão de campanhas e canais~~;
+2. ~~implementar operação, tentativa, evento, resultado, custo e supressão~~;
+3. ~~fechar os contratos assinados LPÓticas ↔ LPVoz ↔ Voice Gateway~~;
+4. ~~implementar instalação, callback, reenvio e auditoria~~;
+5. ~~implementar resultado estruturado e cadência clínica mínima~~;
+6. implementar o consumer no LPÓticas;
+7. executar um agendamento inteiramente fictício ponta a ponta;
+8. revisar consentimento, identificação, retenção e regras aplicáveis;
+9. autorizar e medir uma coorte piloto pequena;
+10. decidir formalmente se M5 pode iniciar.
 
-## 14. Governança
+## 14. Evidência de implementação local
+
+Em 2 de agosto de 2026, o LPVoz possui:
+
+- API canônica em `/internal/v1`, descrita em
+  [`contracts/internal-api.openapi.yml`](../contracts/internal-api.openapi.yml);
+- segredos de instalação criptografados, rotação, HMAC com janela de cinco
+  minutos e idempotência;
+- operação, tentativas, eventos append-only, resultado, custo e supressão;
+- recuperação do contexto imutável pelo gateway após perda da memória local;
+- função `record_call_outcome` no OpenAI Realtime com schema restrito;
+- cadência `call → wait → call → request_whatsapp/handoff → end`, limitada a
+  duas tentativas e janela configurável;
+- cancelamento externo e manual que invalida ações pendentes;
+- painel de funil factual, timeline e reenvio manual de callback;
+- adaptadores falsos para chamadas e callbacks nos testes.
+
+Validação executada: 103 testes Rails com 373 asserções, 32 testes Node,
+RuboCop sem ofensas e Brakeman sem alertas. Esses números são evidência do
+estado local, não substituem o gate integrado nem o piloto real.
+
+## 15. Governança
 
 - este arquivo define a ordem executável;
 - a arquitetura longa não pode furar os gates deste documento;
@@ -478,4 +513,3 @@ Um marco só termina quando:
   marco;
 - itens congelados só retornam com evidência do piloto ou necessidade técnica
   do fluxo atual.
-

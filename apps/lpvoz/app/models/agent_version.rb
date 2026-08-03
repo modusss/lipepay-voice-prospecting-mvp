@@ -2,6 +2,7 @@ class AgentVersion < ApplicationRecord
   belongs_to :agent
   belongs_to :workspace
   belongs_to :published_by, class_name: "User", inverse_of: :published_agent_versions
+  has_many :voice_operations, dependent: :restrict_with_error
 
   validates :version_number, numericality: { only_integer: true, greater_than: 0 }
   validates :version_number, uniqueness: { scope: :agent_id }

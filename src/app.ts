@@ -7,17 +7,24 @@ import express, {
 } from "express";
 import twilio from "twilio";
 import { ZodError } from "zod";
+import {
+  CallCommandStore,
+  IdempotencyConflictError,
+} from "./call-command-store.js";
 import { CallHistoryStore } from "./call-history.js";
 import type { AppConfig } from "./config.js";
 import type {
   ElevenLabsGateway,
+  ControlPlaneGateway,
   RealtimeGateway,
   TelephonyGateway,
 } from "./contracts.js";
 import {
   createLeadId,
   elevenLabsPreviewSchema,
+  internalOutboundCallSchema,
   LeadContextStore,
+  type InternalOutboundCallRequest,
   outboundCallSchema,
   type OutboundCallRequest,
 } from "./domain.js";
@@ -26,13 +33,16 @@ import {
   buildOpeningMessage,
   openingInstructions,
 } from "./prompt.js";
+import { verifyPayloadSignature } from "./signature.js";
 
 type Dependencies = {
   config: AppConfig;
   telephony: TelephonyGateway;
   realtime: RealtimeGateway;
   elevenLabs?: ElevenLabsGateway;
+  controlPlane?: ControlPlaneGateway;
   leadStore?: LeadContextStore;
+  commandStore?: CallCommandStore;
 };
 
 type IncomingRealtimeEvent = {
@@ -45,8 +55,9 @@ type IncomingRealtimeEvent = {
 };
 
 export function createApp(dependencies: Dependencies) {
-  const { config, telephony, realtime, elevenLabs } = dependencies;
+  const { config, telephony, realtime, elevenLabs, controlPlane } = dependencies;
   const leadStore = dependencies.leadStore ?? new LeadContextStore();
+  const commandStore = dependencies.commandStore ?? new CallCommandStore();
   const elevenLabsAvailable =
     config.elevenLabs !== undefined && elevenLabs !== undefined;
   const callHistory = new CallHistoryStore();
@@ -150,9 +161,19 @@ export function createApp(dependencies: Dependencies) {
   );
 
   app.use(express.urlencoded({ extended: false, limit: "64kb" }));
-  app.use(express.json({ limit: "64kb" }));
+  app.use(
+    express.json({
+      limit: "64kb",
+      verify(request, _response, buffer) {
+        (request as Request & { rawBody?: string }).rawBody =
+          buffer.toString("utf8");
+      },
+    }),
+  );
 
-  const initiateCall = async (input: OutboundCallRequest) => {
+  const initiateCall = async (
+    input: OutboundCallRequest | InternalOutboundCallRequest,
+  ) => {
     if (
       input.settings?.provider === "elevenlabs" &&
       !elevenLabsAvailable
@@ -202,6 +223,16 @@ export function createApp(dependencies: Dependencies) {
     leadStore.set({
       id: leadId,
       to: preparedInput.to,
+      ...(
+        "operationId" in preparedInput
+          ? { operationId: preparedInput.operationId }
+          : {}
+      ),
+      ...(
+        "attemptId" in preparedInput
+          ? { attemptId: preparedInput.attemptId }
+          : {}
+      ),
       ...(preparedInput.firstName === undefined
         ? {}
         : { firstName: preparedInput.firstName }),
@@ -215,11 +246,26 @@ export function createApp(dependencies: Dependencies) {
     });
 
     const query = new URLSearchParams({ leadId });
+    if ("operationId" in preparedInput && "attemptId" in preparedInput) {
+      query.set("operationId", preparedInput.operationId);
+      query.set("attemptId", preparedInput.attemptId);
+    }
+    const statusCallbackQuery =
+      "operationId" in preparedInput && "attemptId" in preparedInput
+        ? new URLSearchParams({
+            operationId: preparedInput.operationId,
+            attemptId: preparedInput.attemptId,
+          })
+        : undefined;
     const call = await telephony.createCall({
       to: preparedInput.to,
       from: config.twilio.phoneNumber,
       twimlUrl: `${config.publicBaseUrl}/twilio/connect-agent?${query.toString()}`,
-      statusCallbackUrl: `${config.publicBaseUrl}/twilio/call-status`,
+      statusCallbackUrl:
+        `${config.publicBaseUrl}/twilio/call-status` +
+        (statusCallbackQuery === undefined
+          ? ""
+          : `?${statusCallbackQuery.toString()}`),
       timeLimitSeconds:
         preparedInput.settings?.maxCallDurationSeconds ??
         config.maxCallDurationSeconds,
@@ -433,6 +479,43 @@ export function createApp(dependencies: Dependencies) {
   );
 
   app.post(
+    "/internal/v1/calls",
+    requireGatewaySignature(config.gatewaySharedSecret),
+    async (request, response, next) => {
+      try {
+        const idempotencyKey = request.header("idempotency-key") ?? "";
+        if (!/^[A-Za-z0-9_-]{8,128}$/.test(idempotencyKey)) {
+          response.status(400).json({
+            error: "Idempotency-Key ausente ou inválida.",
+          });
+          return;
+        }
+
+        const input = internalOutboundCallSchema.parse(request.body);
+        if (
+          config.testMode &&
+          !config.testDestinationAllowlist.has(input.to)
+        ) {
+          response.status(403).json({
+            error:
+              "Número bloqueado pelo TEST_MODE. Adicione-o à allowlist.",
+          });
+          return;
+        }
+
+        const result = await commandStore.execute(
+          idempotencyKey,
+          input,
+          () => initiateCall(input),
+        );
+        response.status(202).json(result);
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
+
+  app.post(
     "/api/calls",
     requireInternalToken(config.internalApiToken),
     async (request, response, next) => {
@@ -465,8 +548,30 @@ export function createApp(dependencies: Dependencies) {
         typeof request.query.leadId === "string"
           ? request.query.leadId
           : undefined;
-      const lead =
+      let lead =
         leadId === undefined ? undefined : leadStore.get(leadId);
+      const operationId = queryString(request.query.operationId);
+      const attemptId = queryString(request.query.attemptId);
+      if (
+        lead === undefined &&
+        leadId !== undefined &&
+        operationId !== undefined &&
+        attemptId !== undefined &&
+        controlPlane !== undefined
+      ) {
+        const recovered = await controlPlane.fetchCallContext({
+          operationId,
+          attemptId,
+        });
+        if (recovered !== undefined) {
+          leadStore.set({
+            ...recovered,
+            id: recovered.leadId,
+            createdAt: Date.now(),
+          });
+          lead = leadStore.get(leadId);
+        }
+      }
 
       if (
         leadId === undefined ||
@@ -568,6 +673,12 @@ export function createApp(dependencies: Dependencies) {
           ),
         });
         stream.parameter({ name: "leadId", value: leadId });
+        if (lead.operationId !== undefined) {
+          stream.parameter({ name: "operationId", value: lead.operationId });
+        }
+        if (lead.attemptId !== undefined) {
+          stream.parameter({ name: "attemptId", value: lead.attemptId });
+        }
         voiceResponse.hangup();
         response.type("text/xml").send(voiceResponse.toString());
         return;
@@ -612,27 +723,38 @@ export function createApp(dependencies: Dependencies) {
   app.post(
     "/twilio/call-status",
     validateTwilioWebhook(config, telephony),
-    (request, response) => {
-      console.info("Status de chamada Twilio.", {
-        callSid: request.body.CallSid,
-        callStatus: request.body.CallStatus,
-      });
-      const duration =
-        typeof request.body.CallDuration === "string" &&
-        /^\d+$/.test(request.body.CallDuration)
-          ? Number(request.body.CallDuration)
-          : undefined;
-      if (
-        typeof request.body.CallSid === "string" &&
-        typeof request.body.CallStatus === "string"
-      ) {
-        callHistory.updateStatus(
-          request.body.CallSid,
-          request.body.CallStatus,
-          duration,
-        );
+    async (request, response, next) => {
+      try {
+        console.info("Status de chamada Twilio.", {
+          callSid: request.body.CallSid,
+          callStatus: request.body.CallStatus,
+        });
+        const duration =
+          typeof request.body.CallDuration === "string" &&
+          /^\d+$/.test(request.body.CallDuration)
+            ? Number(request.body.CallDuration)
+            : undefined;
+        if (
+          typeof request.body.CallSid === "string" &&
+          typeof request.body.CallStatus === "string"
+        ) {
+          callHistory.updateStatus(
+            request.body.CallSid,
+            request.body.CallStatus,
+            duration,
+          );
+          await publishCallStatus({
+            request,
+            ...(controlPlane === undefined ? {} : { controlPlane }),
+            callSid: request.body.CallSid,
+            callStatus: request.body.CallStatus,
+            ...(duration === undefined ? {} : { duration }),
+          });
+        }
+        response.sendStatus(204);
+      } catch (error) {
+        next(error);
       }
-      response.sendStatus(204);
     },
   );
 
@@ -655,6 +777,11 @@ export function createApp(dependencies: Dependencies) {
       }
 
       if (error instanceof VoiceProviderUnavailableError) {
+        response.status(409).json({ error: error.message });
+        return;
+      }
+
+      if (error instanceof IdempotencyConflictError) {
         response.status(409).json({ error: error.message });
         return;
       }
@@ -736,6 +863,30 @@ function requireInternalToken(expectedToken: string) {
   };
 }
 
+function requireGatewaySignature(sharedSecret: string) {
+  return (request: Request, response: Response, next: NextFunction) => {
+    const rawBody = (request as Request & { rawBody?: string }).rawBody ?? "";
+    const timestamp = request.header("x-lpvoz-timestamp") ?? "";
+    const signature = request.header("x-lpvoz-signature") ?? "";
+
+    if (
+      !verifyPayloadSignature({
+        rawBody,
+        timestamp,
+        signature,
+        secret: sharedSecret,
+      })
+    ) {
+      response.status(401).json({
+        error: "Assinatura interna inválida ou expirada.",
+      });
+      return;
+    }
+
+    next();
+  };
+}
+
 function safeTokenEquals(actual: string, expected: string): boolean {
   const actualBuffer = Buffer.from(actual);
   const expectedBuffer = Buffer.from(expected);
@@ -767,6 +918,72 @@ function validateTwilioWebhook(
 
     next();
   };
+}
+
+async function publishCallStatus(input: {
+  request: Request;
+  controlPlane?: ControlPlaneGateway;
+  callSid: string;
+  callStatus: string;
+  duration?: number;
+}): Promise<void> {
+  if (input.controlPlane === undefined) return;
+
+  const operationId = queryString(input.request.query.operationId);
+  const attemptId = queryString(input.request.query.attemptId);
+  if (
+    operationId === undefined ||
+    attemptId === undefined ||
+    !/^vop_[a-f0-9]{24}$/.test(operationId) ||
+    !/^cat_[a-f0-9]{24}$/.test(attemptId)
+  ) {
+    return;
+  }
+
+  const normalizedStatus = normalizeTwilioStatus(input.callStatus);
+  const sequence =
+    typeof input.request.body.SequenceNumber === "string" &&
+    /^\d+$/.test(input.request.body.SequenceNumber)
+      ? input.request.body.SequenceNumber
+      : "unknown";
+  const data: Record<string, unknown> = {};
+  if (input.duration !== undefined) data.duration_seconds = input.duration;
+  if (typeof input.request.body.ErrorCode === "string") {
+    data.failure_code = input.request.body.ErrorCode;
+  }
+  if (typeof input.request.body.ErrorMessage === "string") {
+    data.failure_reason = input.request.body.ErrorMessage;
+  }
+
+  await input.controlPlane.publishEvent({
+    event_id: `twilio_${input.callSid}_${sequence}_${normalizedStatus}`,
+    event_type: `call.${normalizedStatus}`,
+    occurred_at: new Date().toISOString(),
+    operation_id: operationId,
+    attempt_id: attemptId,
+    source: "twilio",
+    data,
+  });
+}
+
+function normalizeTwilioStatus(status: string): string {
+  const normalized = status.toLowerCase().replaceAll("-", "_");
+  return {
+    initiated: "queued",
+    queued: "queued",
+    ringing: "ringing",
+    answered: "in_progress",
+    in_progress: "in_progress",
+    completed: "completed",
+    busy: "busy",
+    no_answer: "no_answer",
+    canceled: "canceled",
+    failed: "failed",
+  }[normalized] ?? "failed";
+}
+
+function queryString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
 }
 
 function normalizeFormParameters(value: unknown): Record<string, string> {

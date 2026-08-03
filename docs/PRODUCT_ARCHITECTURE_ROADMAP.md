@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | Visão de longo prazo; subordinada ao roadmap executável do MVP |
 | Última atualização | 2 de agosto de 2026 |
-| Estágio | Fundação iniciada; validação clínica priorizada antes da expansão |
+| Estágio | Fundação e lado LPVoz da integração clínica prontos; integração ponta a ponta e piloto ainda não executados |
 | Estratégia | Crescimento orgânico, API-first e orientado a casos de uso reais |
 | Aplicação principal | Ruby on Rails |
 | Gateway de voz | Evolução do serviço Node.js/TypeScript existente |
@@ -1673,15 +1673,13 @@ Uma entrega operacional só está concluída quando:
 - alteração de ordem do roadmap;
 - entrada em um novo marco.
 
-### 27.2 ADRs iniciais recomendadas
+### 27.2 ADRs registradas
 
 ```text
 docs/adr/0001-rails-control-plane-node-media-plane.md
 docs/adr/0002-multi-tenancy-by-workspace.md
 docs/adr/0003-lpvoz-separate-clinical-vertical-slice.md
-docs/adr/0004-solid-queue-as-initial-job-backend.md
-docs/adr/0005-versioned-agents-and-cadences.md
-docs/adr/0006-idempotent-provider-operations.md
+docs/adr/0004-structured-realtime-outcome-and-linear-cadence.md
 ```
 
 ### 27.3 Registro de progresso
@@ -1697,9 +1695,9 @@ Cada marco deve possuir:
 
 ### 27.4 Progresso atual
 
-- existem duas cópias do projeto com o mesmo histórico e uma divergência de um
-  commit; a consolidação é o Marco 0 do roadmap executável;
-- aplicação Rails 8 criada em `apps/lpvoz` nas duas cópias;
+- o commit adicional da implementação experimental foi incorporado localmente
+  ao repositório canônico LPVoz por fast-forward em 2 de agosto de 2026;
+- aplicação Rails 8 criada em `apps/lpvoz`;
 - nome do produto definido como **LPvoz**;
 - PostgreSQL, Hotwire, Tailwind e Solid Queue preparados;
 - ADR 0001 registrada para a separação entre plano de controle e plano de mídia;
@@ -1712,10 +1710,17 @@ Cada marco deve possuir:
 - isolamento de tarefas por workspace coberto por testes;
 - o commit experimental adicional contém agentes, versões, cadências lineares,
   contatos e campanhas CRUD;
-- campanhas ainda não possuem executor durável de chamadas;
-- gateway atual preservado na raiz durante a transição;
-- operação, tentativa, evento, resultado e custo de voz ainda não formam um
-  fluxo durável de ponta a ponta.
+- operação individual, tentativa, evento, resultado, custo e supressão formam
+  um ledger durável no Rails;
+- Rails e gateway usam comando e callbacks HMAC versionados;
+- gateway recupera do Rails contexto perdido antes de iniciar a mídia;
+- OpenAI Realtime publica resultado estruturado por function tool;
+- instalações externas possuem segredo criptografado, rotação, callbacks com
+  retentativa e reenvio manual;
+- cadência clínica linear limita duas tentativas, respeita janela e solicita o
+  fallback ao LPÓticas sem implementar WhatsApp próprio;
+- dashboard usa fatos persistidos e separa atendimento técnico de resultado;
+- campanhas continuam sem executor e bloqueadas pelo gate do piloto.
 
 ---
 
@@ -1737,14 +1742,14 @@ Cada marco deve possuir:
 
 ## 29. Próximo checkpoint
 
-O próximo checkpoint permanece exclusivamente de fundação:
+O próximo checkpoint deixou de ser fundação interna e passa a ser integração
+clínica controlada:
 
-1. consolidar os repositórios;
-2. congelar as superfícies que não participam do MVP;
-3. especificar o modelo durável e o contrato de ligação;
-4. criar os testes de idempotência e callbacks;
-5. conectar a primeira ligação individual persistida.
+1. implementar no LPÓticas o client assinado e o consumer idempotente;
+2. correlacionar uma referência opaca a um agendamento inteiramente fictício;
+3. receber `call.outcome_ready` e `follow_up.requested` no histórico correto;
+4. provar que reagendamento ou opt-out cancela ações pendentes;
+5. definir metas e autorizações antes de qualquer paciente real.
 
-O primeiro código da nova plataforma deve estar vinculado a uma entrega do
-M0 ou M1 do roadmap executável. Recursos posteriores não devem ser antecipados
-sem cumprir o gate correspondente.
+M5 (campanhas) e M6 (expansão de produto) permanecem bloqueados até a decisão
+formal do piloto.

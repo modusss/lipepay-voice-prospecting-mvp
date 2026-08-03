@@ -1,4 +1,6 @@
 class CadenceStep < ApplicationRecord
+  MVP_STEP_TYPES = %w[phone_call wait whatsapp_message manual_task end_flow].freeze
+
   DEFAULT_NAMES = {
     "phone_call" => "Realizar ligação",
     "whatsapp_message" => "Enviar WhatsApp",

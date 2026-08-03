@@ -3,8 +3,8 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import WebSocket, { WebSocketServer } from "ws";
 import type { AppConfig } from "./config.js";
-import type { TelephonyGateway } from "./contracts.js";
-import { LeadContextStore } from "./domain.js";
+import type { ControlPlaneGateway, TelephonyGateway } from "./contracts.js";
+import { callOutcomeSchema, LeadContextStore } from "./domain.js";
 import {
   buildAgentInstructions,
   openingInstructions,
@@ -36,6 +36,14 @@ type TwilioMediaMessage = {
 type OpenAIRealtimeEvent = {
   type?: string;
   delta?: string;
+  response?: {
+    output?: Array<{
+      type?: string;
+      name?: string;
+      call_id?: string;
+      arguments?: string;
+    }>;
+  };
   error?: {
     code?: string;
     message?: string;
@@ -46,6 +54,7 @@ type MediaStreamBridgeOptions = {
   config: AppConfig;
   telephony: Pick<TelephonyGateway, "validateWebhook">;
   leadStore: LeadContextStore;
+  controlPlane?: ControlPlaneGateway;
   openAISocketFactory?: OpenAISocketFactory;
 };
 
@@ -55,6 +64,7 @@ export class TwilioRealtimeMediaBridge {
   readonly #config: AppConfig;
   readonly #telephony: Pick<TelephonyGateway, "validateWebhook">;
   readonly #leadStore: LeadContextStore;
+  readonly #controlPlane: ControlPlaneGateway | undefined;
   readonly #openAISocketFactory: OpenAISocketFactory;
   readonly #webSocketServer = new WebSocketServer({ noServer: true });
   readonly #openAISockets = new Set<WebSocket>();
@@ -64,6 +74,7 @@ export class TwilioRealtimeMediaBridge {
     this.#config = options.config;
     this.#telephony = options.telephony;
     this.#leadStore = options.leadStore;
+    this.#controlPlane = options.controlPlane;
     this.#openAISocketFactory =
       options.openAISocketFactory ??
       ((url, headers) => new WebSocket(url, { headers }));
@@ -106,6 +117,7 @@ export class TwilioRealtimeMediaBridge {
     let greetingSent = false;
     let closed = false;
     const queuedMedia: string[] = [];
+    const processedFunctionCalls = new Set<string>();
 
     const sendToOpenAI = (event: object) => {
       if (
@@ -145,11 +157,32 @@ export class TwilioRealtimeMediaBridge {
       }
     };
 
-    const connectToOpenAI = (
+    const connectToOpenAI = async (
       leadId: string,
       currentCallSid: string,
+      operationId?: string,
+      attemptId?: string,
     ) => {
-      const lead = this.#leadStore.get(leadId);
+      let lead = this.#leadStore.get(leadId);
+      if (
+        lead === undefined &&
+        operationId !== undefined &&
+        attemptId !== undefined &&
+        this.#controlPlane !== undefined
+      ) {
+        const recovered = await this.#controlPlane.fetchCallContext({
+          operationId,
+          attemptId,
+        });
+        if (recovered !== undefined) {
+          this.#leadStore.set({
+            ...recovered,
+            id: recovered.leadId,
+            createdAt: Date.now(),
+          });
+          lead = this.#leadStore.get(leadId);
+        }
+      }
       if (lead === undefined) {
         console.error("Media Stream rejeitado por contexto de lead ausente.", {
           callSid: currentCallSid,
@@ -214,6 +247,8 @@ export class TwilioRealtimeMediaBridge {
             model: realtimeModel,
             output_modalities: ["audio"],
             instructions,
+            tools: [callOutcomeTool],
+            tool_choice: "auto",
             ...(settings?.reasoningEffort !== undefined &&
             settings.reasoningEffort !== "auto"
               ? {
@@ -293,6 +328,28 @@ export class TwilioRealtimeMediaBridge {
               payload: event.delta,
             },
           });
+          return;
+        }
+
+        if (event.type === "response.done") {
+          const calls = event.response?.output ?? [];
+          for (const call of calls) {
+            if (
+              call.type === "function_call" &&
+              call.name === "record_call_outcome" &&
+              call.call_id !== undefined &&
+              call.arguments !== undefined &&
+              !processedFunctionCalls.has(call.call_id)
+            ) {
+              void this.recordCallOutcome({
+                callId: call.call_id,
+                rawArguments: call.arguments,
+                lead,
+                sendToOpenAI,
+                processedFunctionCalls,
+              });
+            }
+          }
           return;
         }
 
@@ -381,7 +438,12 @@ export class TwilioRealtimeMediaBridge {
         }
 
         console.info("Media Stream Twilio iniciado.", { callSid });
-        connectToOpenAI(leadId, callSid);
+        void connectToOpenAI(
+          leadId,
+          callSid,
+          message.start?.customParameters?.operationId,
+          message.start?.customParameters?.attemptId,
+        );
         return;
       }
 
@@ -419,6 +481,67 @@ export class TwilioRealtimeMediaBridge {
     twilioSocket.on("close", () => {
       closeSockets("twilio");
     });
+  }
+
+  private async recordCallOutcome(input: {
+    callId: string;
+    rawArguments: string;
+    lead: ReturnType<LeadContextStore["get"]>;
+    sendToOpenAI: (event: object) => void;
+    processedFunctionCalls: Set<string>;
+  }): Promise<void> {
+    try {
+      if (
+        input.lead?.operationId === undefined ||
+        input.lead.attemptId === undefined ||
+        this.#controlPlane === undefined
+      ) {
+        throw new Error("Contexto durável da operação indisponível.");
+      }
+
+      const outcome = callOutcomeSchema.parse(
+        JSON.parse(input.rawArguments),
+      );
+      await this.#controlPlane.publishEvent({
+        event_id: `openai_${input.callId}_outcome`,
+        event_type: "call.outcome_submitted",
+        occurred_at: new Date().toISOString(),
+        operation_id: input.lead.operationId,
+        attempt_id: input.lead.attemptId,
+        source: "voice_gateway",
+        data: outcome,
+      });
+      input.processedFunctionCalls.add(input.callId);
+      input.sendToOpenAI({
+        type: "conversation.item.create",
+        item: {
+          type: "function_call_output",
+          call_id: input.callId,
+          output: JSON.stringify({ recorded: true }),
+        },
+      });
+      input.sendToOpenAI({
+        type: "response.create",
+        response: {
+          instructions: "Agradeça de forma breve e encerre a conversa.",
+        },
+      });
+    } catch (error) {
+      console.error("Falha ao registrar resultado estruturado da chamada.", {
+        message: error instanceof Error ? error.message : "Erro desconhecido",
+      });
+      input.sendToOpenAI({
+        type: "conversation.item.create",
+        item: {
+          type: "function_call_output",
+          call_id: input.callId,
+          output: JSON.stringify({
+            recorded: false,
+            error: "Resultado inválido ou temporariamente indisponível.",
+          }),
+        },
+      });
+    }
   }
 
   readonly #handleUpgrade = (
@@ -462,6 +585,51 @@ export class TwilioRealtimeMediaBridge {
     );
   };
 }
+
+const callOutcomeTool = {
+  type: "function",
+  name: "record_call_outcome",
+  description:
+    "Registra exatamente uma vez o resultado factual da conversa antes de encerrar a ligação.",
+  parameters: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      classification: {
+        type: "string",
+        enum: [
+          "confirmed",
+          "reschedule_requested",
+          "human_contact_requested",
+          "wrong_person",
+          "opt_out",
+          "declined",
+          "needs_review",
+        ],
+      },
+      identity_status: {
+        type: "string",
+        enum: ["confirmed", "wrong_person", "not_determined"],
+      },
+      summary: { type: "string" },
+      collected_data: { type: "object", additionalProperties: true },
+      confidence: { type: ["number", "null"], minimum: 0, maximum: 1 },
+      needs_review: { type: "boolean" },
+      next_action: {
+        type: "string",
+        enum: ["end", "human_handoff", "request_whatsapp"],
+      },
+    },
+    required: [
+      "classification",
+      "identity_status",
+      "summary",
+      "collected_data",
+      "needs_review",
+      "next_action",
+    ],
+  },
+} as const;
 
 function createPublicWebSocketBaseUrl(publicBaseUrl: string): string {
   const url = new URL(publicBaseUrl);

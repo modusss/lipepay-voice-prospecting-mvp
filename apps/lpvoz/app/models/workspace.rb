@@ -10,6 +10,16 @@ class Workspace < ApplicationRecord
   has_many :contacts, dependent: :restrict_with_error
   has_many :campaigns, dependent: :restrict_with_error
   has_many :campaign_contacts, dependent: :restrict_with_error
+  has_many :voice_operations, dependent: :restrict_with_error
+  has_many :call_attempts, dependent: :restrict_with_error
+  has_many :call_events, dependent: :restrict_with_error
+  has_many :call_outcomes, dependent: :restrict_with_error
+  has_many :cost_entries, dependent: :restrict_with_error
+  has_many :suppression_entries, dependent: :restrict_with_error
+  has_many :integration_installations, dependent: :restrict_with_error
+  has_many :integration_deliveries, dependent: :restrict_with_error
+  has_many :audit_events, dependent: :restrict_with_error
+  has_many :cadence_actions, dependent: :restrict_with_error
 
   normalizes :slug, with: ->(slug) { slug.strip.downcase }
 

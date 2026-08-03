@@ -1,0 +1,253 @@
+openapi: 3.1.0
+info:
+  title: LPVoz Internal API
+  version: "2026-08-01"
+  description: Contrato mínimo entre LPÓticas, LPVoz Rails e Voice Gateway.
+paths:
+  /internal/v1/voice_operations:
+    post:
+      summary: Cria uma operação clínica individual e idempotente
+      parameters:
+        - $ref: "#/components/parameters/Installation"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Signature"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateVoiceOperation"
+      responses:
+        "202":
+          description: Operação criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoiceOperationResponse"
+        "200":
+          description: Repetição idempotente da mesma operação
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoiceOperationResponse"
+        "409":
+          description: A chave de idempotência já foi usada com outro payload
+  /internal/v1/voice_operations/{id}/cancel:
+    post:
+      summary: Cancela a operação e torna ações pendentes inertes
+      parameters:
+        - $ref: "#/components/parameters/OperationId"
+        - $ref: "#/components/parameters/Installation"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Signature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  maxLength: 255
+      responses:
+        "200":
+          description: Estado atual da operação
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoiceOperationResponse"
+  /internal/v1/voice_events:
+    post:
+      summary: Recebe evento assinado do Voice Gateway
+      parameters:
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Signature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VoiceEvent"
+      responses:
+        "202":
+          description: Evento novo persistido
+        "200":
+          description: Evento já recebido
+  /internal/v1/call_contexts:
+    post:
+      summary: Recupera o contexto mínimo de uma tentativa após perda de memória do gateway
+      parameters:
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Signature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operation_id, attempt_id]
+              properties:
+                operation_id:
+                  type: string
+                  pattern: ^vop_[a-f0-9]{24}$
+                attempt_id:
+                  type: string
+                  pattern: ^cat_[a-f0-9]{24}$
+      responses:
+        "200":
+          description: Snapshot mínimo do agente e do contato
+        "404":
+          description: Operação ou tentativa inexistente
+  /internal/v1/calls:
+    post:
+      summary: Solicita uma chamada ao Voice Gateway
+      parameters:
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Signature"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GatewayCallCommand"
+      responses:
+        "202":
+          description: Chamada aceita pelo gateway
+        "409":
+          description: Chave repetida com comando diferente
+components:
+  parameters:
+    OperationId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^vop_[a-f0-9]{24}$
+    Installation:
+      name: X-LPvoz-Installation
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: ^lpi_[a-f0-9]{24}$
+    Timestamp:
+      name: X-LPvoz-Timestamp
+      in: header
+      required: true
+      schema:
+        type: string
+        format: date-time
+    Signature:
+      name: X-LPvoz-Signature
+      in: header
+      required: true
+      description: HMAC-SHA256 de `<timestamp>.<corpo bruto>`.
+      schema:
+        type: string
+        pattern: ^sha256=[a-f0-9]{64}$
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+  schemas:
+    CreateVoiceOperation:
+      type: object
+      additionalProperties: false
+      required: [external_reference, purpose, agent_key, contact, context]
+      properties:
+        external_reference:
+          type: string
+          maxLength: 255
+        purpose:
+          type: string
+          enum: [appointment_confirmation, appointment_rescheduling, missed_appointment_recovery, patient_reengagement]
+        agent_key:
+          type: string
+        cadence_key:
+          type: string
+        scheduled_for:
+          type: [string, "null"]
+          format: date-time
+        contact:
+          type: object
+          additionalProperties: false
+          required: [phone]
+          properties:
+            phone:
+              type: string
+              pattern: '^\+[1-9]\d{7,14}$'
+            display_name:
+              type: string
+              maxLength: 80
+        context:
+          type: object
+          additionalProperties: true
+    VoiceOperationResponse:
+      type: object
+      required: [id, external_reference, status, requested_at]
+      properties:
+        id:
+          type: string
+          pattern: ^vop_[a-f0-9]{24}$
+        external_reference:
+          type: string
+        status:
+          type: string
+        requested_at:
+          type: string
+          format: date-time
+    GatewayCallCommand:
+      type: object
+      required: [operationId, attemptId, to]
+      properties:
+        operationId:
+          type: string
+          pattern: ^vop_[a-f0-9]{24}$
+        attemptId:
+          type: string
+          pattern: ^cat_[a-f0-9]{24}$
+        to:
+          type: string
+          pattern: '^\+[1-9]\d{7,14}$'
+        firstName:
+          type: string
+        instructions:
+          type: string
+        settings:
+          type: object
+    VoiceEvent:
+      type: object
+      additionalProperties: false
+      required: [event_id, event_type, occurred_at, operation_id, attempt_id, source, data]
+      properties:
+        event_id:
+          type: string
+        event_type:
+          type: string
+          enum: [call.queued, call.ringing, call.in_progress, call.completed, call.busy, call.no_answer, call.canceled, call.failed, call.outcome_submitted]
+        occurred_at:
+          type: string
+          format: date-time
+        operation_id:
+          type: string
+          pattern: ^vop_[a-f0-9]{24}$
+        attempt_id:
+          type: string
+          pattern: ^cat_[a-f0-9]{24}$
+        source:
+          type: string
+          enum: [twilio, voice_gateway]
+        data:
+          type: object
+          additionalProperties: true

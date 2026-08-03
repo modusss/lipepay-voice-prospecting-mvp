@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_08_01_123000) do
+ActiveRecord::Schema[8.0].define(version: 2026_08_02_210000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -88,6 +88,44 @@ ActiveRecord::Schema[8.0].define(version: 2026_08_01_123000) do
     t.index ["workspace_id"], name: "index_agents_on_workspace_id"
   end
 
+  create_table "audit_events", force: :cascade do |t|
+    t.bigint "workspace_id", null: false
+    t.string "actor_type"
+    t.bigint "actor_id"
+    t.string "target_type"
+    t.bigint "target_id"
+    t.string "action", null: false
+    t.string "correlation_id"
+    t.jsonb "data", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["actor_type", "actor_id"], name: "index_audit_events_on_actor"
+    t.index ["target_type", "target_id"], name: "index_audit_events_on_target"
+    t.index ["workspace_id", "action", "created_at"], name: "index_audit_events_on_workspace_id_and_action_and_created_at"
+    t.index ["workspace_id", "correlation_id"], name: "index_audit_events_on_workspace_id_and_correlation_id"
+    t.index ["workspace_id"], name: "index_audit_events_on_workspace_id"
+  end
+
+  create_table "cadence_actions", force: :cascade do |t|
+    t.bigint "workspace_id", null: false
+    t.bigint "voice_operation_id", null: false
+    t.string "public_id", null: false
+    t.string "action_type", null: false
+    t.string "status", default: "pending", null: false
+    t.integer "step_position", null: false
+    t.datetime "scheduled_for"
+    t.datetime "completed_at"
+    t.jsonb "payload", default: {}, null: false
+    t.text "last_error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["public_id"], name: "index_cadence_actions_on_public_id", unique: true
+    t.index ["voice_operation_id", "step_position"], name: "index_cadence_actions_on_voice_operation_id_and_step_position", unique: true
+    t.index ["voice_operation_id"], name: "index_cadence_actions_on_voice_operation_id"
+    t.index ["workspace_id", "status", "scheduled_for"], name: "idx_on_workspace_id_status_scheduled_for_2fae579696"
+    t.index ["workspace_id"], name: "index_cadence_actions_on_workspace_id"
+  end
+
   create_table "cadence_steps", force: :cascade do |t|
     t.bigint "cadence_id", null: false
     t.bigint "workspace_id", null: false
@@ -138,6 +176,79 @@ ActiveRecord::Schema[8.0].define(version: 2026_08_01_123000) do
     t.index ["workspace_id", "slug"], name: "index_cadences_on_workspace_id_and_slug", unique: true
     t.index ["workspace_id", "status"], name: "index_cadences_on_workspace_id_and_status"
     t.index ["workspace_id"], name: "index_cadences_on_workspace_id"
+  end
+
+  create_table "call_attempts", force: :cascade do |t|
+    t.bigint "workspace_id", null: false
+    t.bigint "voice_operation_id", null: false
+    t.string "public_id", null: false
+    t.integer "attempt_number", null: false
+    t.string "provider", null: false
+    t.string "status", default: "created", null: false
+    t.string "external_call_id"
+    t.string "gateway_request_id", null: false
+    t.datetime "dispatched_at"
+    t.datetime "queued_at"
+    t.datetime "ringing_at"
+    t.datetime "answered_at"
+    t.datetime "ended_at"
+    t.integer "duration_seconds"
+    t.integer "answered_duration_seconds"
+    t.string "failure_code"
+    t.text "failure_reason"
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "contract_version", default: "2026-08-01", null: false
+    t.index ["public_id"], name: "index_call_attempts_on_public_id", unique: true
+    t.index ["voice_operation_id", "attempt_number"], name: "index_call_attempts_on_voice_operation_id_and_attempt_number", unique: true
+    t.index ["voice_operation_id"], name: "index_call_attempts_on_voice_operation_id"
+    t.index ["workspace_id", "gateway_request_id"], name: "index_call_attempts_on_workspace_id_and_gateway_request_id", unique: true
+    t.index ["workspace_id", "provider", "external_call_id"], name: "index_call_attempts_on_provider_external_id", unique: true, where: "(external_call_id IS NOT NULL)"
+    t.index ["workspace_id"], name: "index_call_attempts_on_workspace_id"
+  end
+
+  create_table "call_events", force: :cascade do |t|
+    t.bigint "workspace_id", null: false
+    t.bigint "voice_operation_id", null: false
+    t.bigint "call_attempt_id"
+    t.string "event_id", null: false
+    t.string "event_type", null: false
+    t.string "source", null: false
+    t.datetime "occurred_at", null: false
+    t.datetime "received_at", null: false
+    t.jsonb "payload", default: {}, null: false
+    t.boolean "signature_validated", default: false, null: false
+    t.string "processing_status", default: "pending", null: false
+    t.datetime "processed_at"
+    t.text "processing_error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["call_attempt_id", "occurred_at"], name: "index_call_events_on_call_attempt_id_and_occurred_at"
+    t.index ["call_attempt_id"], name: "index_call_events_on_call_attempt_id"
+    t.index ["voice_operation_id", "occurred_at"], name: "index_call_events_on_voice_operation_id_and_occurred_at"
+    t.index ["voice_operation_id"], name: "index_call_events_on_voice_operation_id"
+    t.index ["workspace_id", "event_id"], name: "index_call_events_on_workspace_id_and_event_id", unique: true
+    t.index ["workspace_id"], name: "index_call_events_on_workspace_id"
+  end
+
+  create_table "call_outcomes", force: :cascade do |t|
+    t.bigint "workspace_id", null: false
+    t.bigint "voice_operation_id", null: false
+    t.bigint "call_attempt_id"
+    t.string "classification", null: false
+    t.string "identity_status", default: "not_determined", null: false
+    t.text "summary"
+    t.jsonb "collected_data", default: {}, null: false
+    t.decimal "confidence", precision: 5, scale: 4
+    t.boolean "needs_review", default: false, null: false
+    t.string "next_action"
+    t.datetime "recorded_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["call_attempt_id"], name: "index_call_outcomes_on_call_attempt_id"
+    t.index ["voice_operation_id"], name: "index_call_outcomes_on_voice_operation_id", unique: true
+    t.index ["workspace_id"], name: "index_call_outcomes_on_workspace_id"
   end
 
   create_table "campaign_contacts", force: :cascade do |t|
@@ -207,6 +318,74 @@ ActiveRecord::Schema[8.0].define(version: 2026_08_01_123000) do
     t.index ["workspace_id"], name: "index_contacts_on_workspace_id"
   end
 
+  create_table "cost_entries", force: :cascade do |t|
+    t.bigint "workspace_id", null: false
+    t.bigint "voice_operation_id", null: false
+    t.bigint "call_attempt_id"
+    t.string "provider", null: false
+    t.string "kind", null: false
+    t.decimal "amount", precision: 14, scale: 6, null: false
+    t.string "currency", default: "BRL", null: false
+    t.decimal "quantity", precision: 14, scale: 6, default: "1.0", null: false
+    t.string "unit", default: "operation", null: false
+    t.datetime "occurred_at", null: false
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "call_event_id"
+    t.index ["call_attempt_id"], name: "index_cost_entries_on_call_attempt_id"
+    t.index ["call_event_id"], name: "index_cost_entries_on_call_event_id", unique: true
+    t.index ["voice_operation_id", "occurred_at"], name: "index_cost_entries_on_voice_operation_id_and_occurred_at"
+    t.index ["voice_operation_id"], name: "index_cost_entries_on_voice_operation_id"
+    t.index ["workspace_id"], name: "index_cost_entries_on_workspace_id"
+  end
+
+  create_table "integration_deliveries", force: :cascade do |t|
+    t.bigint "workspace_id", null: false
+    t.bigint "integration_installation_id", null: false
+    t.bigint "voice_operation_id"
+    t.string "public_id", null: false
+    t.string "event_id", null: false
+    t.string "event_type", null: false
+    t.string "destination_url", null: false
+    t.jsonb "payload", default: {}, null: false
+    t.string "status", default: "pending", null: false
+    t.integer "attempts", default: 0, null: false
+    t.datetime "next_attempt_at"
+    t.integer "response_status"
+    t.text "response_body_excerpt"
+    t.text "last_error"
+    t.datetime "delivered_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["integration_installation_id", "event_id"], name: "index_integration_deliveries_on_event", unique: true
+    t.index ["integration_installation_id"], name: "index_integration_deliveries_on_integration_installation_id"
+    t.index ["public_id"], name: "index_integration_deliveries_on_public_id", unique: true
+    t.index ["status", "next_attempt_at"], name: "index_integration_deliveries_on_status_and_next_attempt_at"
+    t.index ["voice_operation_id"], name: "index_integration_deliveries_on_voice_operation_id"
+    t.index ["workspace_id"], name: "index_integration_deliveries_on_workspace_id"
+  end
+
+  create_table "integration_installations", force: :cascade do |t|
+    t.bigint "workspace_id", null: false
+    t.bigint "created_by_id"
+    t.string "public_id", null: false
+    t.string "name", null: false
+    t.string "external_tenant_id", null: false
+    t.string "status", default: "active", null: false
+    t.string "callback_url", null: false
+    t.text "signing_secret_ciphertext", null: false
+    t.string "contract_version", default: "2026-08-01", null: false
+    t.jsonb "allowed_purposes", default: [], null: false
+    t.datetime "last_secret_rotated_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_integration_installations_on_created_by_id"
+    t.index ["public_id"], name: "index_integration_installations_on_public_id", unique: true
+    t.index ["workspace_id", "external_tenant_id"], name: "index_integrations_on_external_tenant", unique: true
+    t.index ["workspace_id"], name: "index_integration_installations_on_workspace_id"
+  end
+
   create_table "memberships", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.bigint "workspace_id", null: false
@@ -252,6 +431,26 @@ ActiveRecord::Schema[8.0].define(version: 2026_08_01_123000) do
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
 
+  create_table "suppression_entries", force: :cascade do |t|
+    t.bigint "workspace_id", null: false
+    t.bigint "contact_id"
+    t.bigint "created_by_id"
+    t.string "phone_e164", null: false
+    t.string "channel", null: false
+    t.string "purpose"
+    t.string "source", null: false
+    t.text "reason"
+    t.datetime "starts_at", null: false
+    t.datetime "ends_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["contact_id"], name: "index_suppression_entries_on_contact_id"
+    t.index ["created_by_id"], name: "index_suppression_entries_on_created_by_id"
+    t.index ["workspace_id", "ends_at"], name: "index_suppression_entries_on_workspace_id_and_ends_at"
+    t.index ["workspace_id", "phone_e164", "channel", "purpose"], name: "index_suppressions_on_eligibility"
+    t.index ["workspace_id"], name: "index_suppression_entries_on_workspace_id"
+  end
+
   create_table "users", force: :cascade do |t|
     t.string "name", null: false
     t.string "email_address", null: false
@@ -260,6 +459,41 @@ ActiveRecord::Schema[8.0].define(version: 2026_08_01_123000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
+  end
+
+  create_table "voice_operations", force: :cascade do |t|
+    t.bigint "workspace_id", null: false
+    t.bigint "contact_id"
+    t.bigint "agent_version_id", null: false
+    t.bigint "cadence_version_id"
+    t.string "public_id", null: false
+    t.string "external_reference", null: false
+    t.string "idempotency_key", null: false
+    t.string "request_fingerprint", null: false
+    t.string "purpose", null: false
+    t.string "status", default: "accepted", null: false
+    t.string "phone_e164", null: false
+    t.jsonb "contact_snapshot", default: {}, null: false
+    t.jsonb "context_snapshot", default: {}, null: false
+    t.jsonb "metadata", default: {}, null: false
+    t.integer "current_step_position", default: 0, null: false
+    t.datetime "scheduled_for"
+    t.datetime "requested_at", null: false
+    t.datetime "started_at"
+    t.datetime "completed_at"
+    t.datetime "canceled_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "integration_installation_id"
+    t.index ["agent_version_id"], name: "index_voice_operations_on_agent_version_id"
+    t.index ["cadence_version_id"], name: "index_voice_operations_on_cadence_version_id"
+    t.index ["contact_id"], name: "index_voice_operations_on_contact_id"
+    t.index ["integration_installation_id"], name: "index_voice_operations_on_integration_installation_id"
+    t.index ["public_id"], name: "index_voice_operations_on_public_id", unique: true
+    t.index ["workspace_id", "external_reference", "purpose"], name: "index_voice_operations_on_external_reference"
+    t.index ["workspace_id", "idempotency_key"], name: "index_voice_operations_on_workspace_id_and_idempotency_key", unique: true
+    t.index ["workspace_id", "status", "scheduled_for"], name: "idx_on_workspace_id_status_scheduled_for_31896017b0"
+    t.index ["workspace_id"], name: "index_voice_operations_on_workspace_id"
   end
 
   create_table "workspaces", force: :cascade do |t|
@@ -278,6 +512,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_08_01_123000) do
   add_foreign_key "agent_versions", "workspaces"
   add_foreign_key "agents", "users", column: "created_by_id"
   add_foreign_key "agents", "workspaces"
+  add_foreign_key "audit_events", "workspaces"
+  add_foreign_key "cadence_actions", "voice_operations"
+  add_foreign_key "cadence_actions", "workspaces"
   add_foreign_key "cadence_steps", "cadences"
   add_foreign_key "cadence_steps", "workspaces"
   add_foreign_key "cadence_versions", "cadences"
@@ -286,6 +523,14 @@ ActiveRecord::Schema[8.0].define(version: 2026_08_01_123000) do
   add_foreign_key "cadences", "agents"
   add_foreign_key "cadences", "users", column: "created_by_id"
   add_foreign_key "cadences", "workspaces"
+  add_foreign_key "call_attempts", "voice_operations"
+  add_foreign_key "call_attempts", "workspaces"
+  add_foreign_key "call_events", "call_attempts"
+  add_foreign_key "call_events", "voice_operations"
+  add_foreign_key "call_events", "workspaces"
+  add_foreign_key "call_outcomes", "call_attempts"
+  add_foreign_key "call_outcomes", "voice_operations"
+  add_foreign_key "call_outcomes", "workspaces"
   add_foreign_key "campaign_contacts", "campaigns"
   add_foreign_key "campaign_contacts", "contacts"
   add_foreign_key "campaign_contacts", "workspaces"
@@ -295,10 +540,27 @@ ActiveRecord::Schema[8.0].define(version: 2026_08_01_123000) do
   add_foreign_key "campaigns", "workspaces"
   add_foreign_key "contacts", "users", column: "created_by_id"
   add_foreign_key "contacts", "workspaces"
+  add_foreign_key "cost_entries", "call_attempts"
+  add_foreign_key "cost_entries", "call_events"
+  add_foreign_key "cost_entries", "voice_operations"
+  add_foreign_key "cost_entries", "workspaces"
+  add_foreign_key "integration_deliveries", "integration_installations"
+  add_foreign_key "integration_deliveries", "voice_operations"
+  add_foreign_key "integration_deliveries", "workspaces"
+  add_foreign_key "integration_installations", "users", column: "created_by_id"
+  add_foreign_key "integration_installations", "workspaces"
   add_foreign_key "memberships", "users"
   add_foreign_key "memberships", "workspaces"
   add_foreign_key "operation_tasks", "users", column: "assignee_id"
   add_foreign_key "operation_tasks", "users", column: "created_by_id"
   add_foreign_key "operation_tasks", "workspaces"
   add_foreign_key "sessions", "users"
+  add_foreign_key "suppression_entries", "contacts"
+  add_foreign_key "suppression_entries", "users", column: "created_by_id"
+  add_foreign_key "suppression_entries", "workspaces"
+  add_foreign_key "voice_operations", "agent_versions"
+  add_foreign_key "voice_operations", "cadence_versions"
+  add_foreign_key "voice_operations", "contacts"
+  add_foreign_key "voice_operations", "integration_installations"
+  add_foreign_key "voice_operations", "workspaces"
 end

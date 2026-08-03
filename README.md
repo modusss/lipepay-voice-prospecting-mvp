@@ -1,8 +1,14 @@
-# LipePay Voice Prospecting MVP
+# LPvoz
 
-Serviço experimental para iniciar uma chamada pela Twilio e conectar a pessoa atendida a um agente de voz do OpenAI Realtime ou do ElevenLabs. O provedor é selecionado por chamada no dashboard. Para OpenAI, o transporte padrão usa Media Streams bidirecional; SIP TLS permanece disponível como alternativa.
+Repositório canônico do LPvoz: plano de controle Rails durável e Voice Gateway
+Node.js/TypeScript para Twilio, OpenAI Realtime ou ElevenLabs. Para OpenAI, o
+transporte padrão usa Media Streams bidirecional; SIP TLS permanece disponível
+como alternativa.
 
-O objetivo desta primeira versão é validar qualidade, latência e fluxo de conversa usando somente números autorizados. Não use este MVP para campanhas ou pacientes reais antes da revisão de consentimento, LGPD, identificação da chamada e regras da Anatel.
+O objetivo atual é validar confirmação e recuperação de comparecimento usando
+somente números autorizados. Não use este MVP para campanhas ou pacientes reais
+antes da revisão de consentimento, LGPD, identificação da chamada e regras
+aplicáveis.
 
 O caminho ativo está no
 [Roadmap executável do MVP](docs/MVP_EXECUTION_ROADMAP.md). A
@@ -16,17 +22,19 @@ validação clínica.
   controle e a fonte oficial dos dados de negócio.
 - Voice Gateway: serviço Node.js/TypeScript atualmente localizado na raiz do
   repositório e responsável pelo áudio em tempo real.
+- [Contrato interno](contracts/internal-api.openapi.yml): operações, comandos e
+  eventos assinados entre LPÓticas, Rails e gateway.
 
 ## Fluxo
 
 ```text
-POST /api/calls
+POST Rails /internal/v1/voice_operations
       |
       v
-Twilio liga para o número autorizado
+Rails persiste e comanda POST Gateway /internal/v1/calls
       |
       v
-Pessoa atende
+Twilio liga e publica estados técnicos no Rails
       |
       v
 Twilio <Connect><Stream> --> wss://SEU-DOMINIO/twilio/media-stream
@@ -38,7 +46,10 @@ Twilio <Connect><Stream> --> wss://SEU-DOMINIO/twilio/media-stream
                          OpenAI Realtime WebSocket
                                       |
                                       v
-                           agente inicia a conversa
+                           agente chama record_call_outcome
+                                      |
+                                      v
+                         Rails persiste e devolve o resultado
 ```
 
 Twilio e OpenAI usam PCMU/μ-law a 8 kHz, portanto o serviço encaminha os blocos Base64 nos dois sentidos sem transcodificação. Defina `VOICE_TRANSPORT=sip` para retornar ao fluxo SIP direto.
@@ -122,7 +133,7 @@ npm run dev
 Terminal 2, usando ngrok como exemplo:
 
 ```bash
-ngrok http 3000
+ngrok http 3100
 ```
 
 Atualize `PUBLIC_BASE_URL` no `.env` com o endereço HTTPS fornecido pelo túnel e reinicie o serviço.
@@ -130,7 +141,7 @@ Atualize `PUBLIC_BASE_URL` no `.env` com o endereço HTTPS fornecido pelo túnel
 Healthcheck:
 
 ```bash
-curl http://localhost:3000/health
+curl http://localhost:3100/health
 ```
 
 ## Dashboard local
@@ -138,7 +149,7 @@ curl http://localhost:3000/health
 Com o servidor em execução, abra:
 
 ```text
-http://localhost:3000/dashboard
+http://localhost:3100/dashboard
 ```
 
 O dashboard permite:
@@ -172,7 +183,7 @@ Por segurança, o dashboard e suas ações aceitam somente conexões locais. As 
 O número precisa estar em `TEST_DESTINATION_ALLOWLIST`.
 
 ```bash
-curl -X POST http://localhost:3000/api/calls \
+curl -X POST http://localhost:3100/api/calls \
   -H "Authorization: Bearer SEU_INTERNAL_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -230,12 +241,11 @@ npm run check
 
 ## Próximas iterações
 
-1. Consolidar os dois repositórios na linha canônica do LPVoz.
-2. Persistir uma operação individual, suas tentativas, eventos e resultado.
-3. Garantir idempotência e callbacks assinados com testes sem chamada paga.
-4. Integrar um agendamento de teste do `clinic_management`.
-5. Adicionar a cadência mínima usando o WhatsApp já existente no LPÓticas.
-6. Executar um piloto controlado e decidir a expansão por métricas.
+1. Persistir uma operação individual, suas tentativas, eventos e resultado.
+2. Garantir idempotência e callbacks assinados com testes sem chamada paga.
+3. Integrar um agendamento de teste do `clinic_management`.
+4. Adicionar a cadência mínima usando o WhatsApp já existente no LPÓticas.
+5. Executar um piloto controlado e decidir a expansão por métricas.
 
 Campanhas, inbox própria e canvas ficam congelados até os gates correspondentes
 do roadmap executável.

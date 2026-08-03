@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lpvoz.local/contracts/events/integration-event.schema.json",
+  "title": "LPVoz Integration Event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "occurred_at",
+    "contract_version",
+    "voice_operation_id",
+    "external_reference",
+    "data"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "pattern": "^evt_[a-f0-9]{24}$" },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "voice_operation.accepted",
+        "call.ringing",
+        "call.in_progress",
+        "call.completed",
+        "call.busy",
+        "call.no_answer",
+        "call.canceled",
+        "call.failed",
+        "call.outcome_ready",
+        "follow_up.requested"
+      ]
+    },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "contract_version": { "const": "2026-08-01" },
+    "voice_operation_id": { "type": "string", "pattern": "^vop_[a-f0-9]{24}$" },
+    "external_reference": { "type": "string" },
+    "attempt_number": { "type": ["integer", "null"], "minimum": 1 },
+    "data": { "type": "object" }
+  }
+}

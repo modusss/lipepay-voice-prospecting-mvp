@@ -19,6 +19,14 @@ const envSchema = z
     PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
     PUBLIC_BASE_URL: z.string().url(),
     INTERNAL_API_TOKEN: z.string().min(24),
+    VOICE_GATEWAY_SHARED_SECRET: z.string().min(32),
+    CONTROL_PLANE_CALLBACK_URL: z.preprocess(
+      (value) =>
+        typeof value === "string" && value.trim().length === 0
+          ? undefined
+          : value,
+      z.string().url().optional(),
+    ),
     MAX_CALL_DURATION_SECONDS: z.coerce
       .number()
       .int()
@@ -96,6 +104,11 @@ export type AppConfig = {
   port: number;
   publicBaseUrl: string;
   internalApiToken: string;
+  gatewaySharedSecret: string;
+  controlPlane?: {
+    callbackUrl: string;
+    contextUrl: string;
+  };
   maxCallDurationSeconds: number;
   voiceTransport: "media-stream" | "sip";
   testMode: boolean;
@@ -140,6 +153,18 @@ export function loadConfig(
     port: env.PORT,
     publicBaseUrl: env.PUBLIC_BASE_URL.replace(/\/+$/, ""),
     internalApiToken: env.INTERNAL_API_TOKEN,
+    gatewaySharedSecret: env.VOICE_GATEWAY_SHARED_SECRET,
+    ...(env.CONTROL_PLANE_CALLBACK_URL === undefined
+      ? {}
+      : {
+          controlPlane: {
+            callbackUrl: env.CONTROL_PLANE_CALLBACK_URL,
+            contextUrl: env.CONTROL_PLANE_CALLBACK_URL.replace(
+              /voice_events\/?$/,
+              "call_contexts",
+            ),
+          },
+        }),
     maxCallDurationSeconds: env.MAX_CALL_DURATION_SECONDS,
     voiceTransport: env.VOICE_TRANSPORT,
     testMode: env.TEST_MODE,

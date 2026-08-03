@@ -3,6 +3,7 @@ import { createApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { LeadContextStore } from "./domain.js";
 import { ElevenLabsApiGateway } from "./gateways/elevenlabs.js";
+import { HttpControlPlaneGateway } from "./gateways/control-plane.js";
 import { OpenAIRealtimeGateway } from "./gateways/openai-realtime.js";
 import { TwilioGateway } from "./gateways/twilio.js";
 import { TwilioRealtimeMediaBridge } from "./media-stream-bridge.js";
@@ -24,12 +25,21 @@ const elevenLabs =
         config.elevenLabs.apiKey,
         config.elevenLabs.agentId,
       );
+const controlPlane =
+  config.controlPlane === undefined
+    ? undefined
+    : new HttpControlPlaneGateway(
+      config.controlPlane.callbackUrl,
+      config.controlPlane.contextUrl,
+      config.gatewaySharedSecret,
+      );
 const app = createApp({
   config,
   telephony,
   realtime,
   leadStore,
   ...(elevenLabs === undefined ? {} : { elevenLabs }),
+  ...(controlPlane === undefined ? {} : { controlPlane }),
 });
 const server = createServer(app);
 const mediaBridge =
@@ -38,6 +48,7 @@ const mediaBridge =
         config,
         telephony,
         leadStore,
+        ...(controlPlane === undefined ? {} : { controlPlane }),
       })
     : undefined;
 

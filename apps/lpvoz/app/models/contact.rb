@@ -3,6 +3,8 @@ class Contact < ApplicationRecord
   belongs_to :created_by, class_name: "User", inverse_of: :created_contacts
   has_many :campaign_contacts, dependent: :restrict_with_error
   has_many :campaigns, through: :campaign_contacts
+  has_many :voice_operations, dependent: :restrict_with_error
+  has_many :suppression_entries, dependent: :restrict_with_error
 
   enum :status, { active: "active", suppressed: "suppressed" }, default: :active, validate: true
   enum :consent_status,

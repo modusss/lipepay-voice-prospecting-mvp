@@ -18,7 +18,7 @@ module ApplicationHelper
   TASK_TYPE_LABELS = {
     "manual" => "Manual",
     "phone_call" => "Ligação",
-    "whatsapp_message" => "WhatsApp",
+    "whatsapp_message" => "Solicitar WhatsApp",
     "integration" => "Integração"
   }.freeze
 
@@ -60,7 +60,7 @@ module ApplicationHelper
     "wait" => "Espera",
     "condition" => "Condição",
     "webhook" => "Webhook",
-    "manual_task" => "Tarefa manual",
+    "manual_task" => "Handoff humano",
     "end_flow" => "Encerramento"
   }.freeze
 
@@ -96,6 +96,30 @@ module ApplicationHelper
     "in_progress" => "Em andamento",
     "completed" => "Concluído",
     "skipped" => "Ignorado",
+    "failed" => "Falhou"
+  }.freeze
+
+  VOICE_OPERATION_STATUS_LABELS = {
+    "accepted" => "Aceita",
+    "scheduled" => "Agendada",
+    "dispatching" => "Enviando",
+    "in_progress" => "Em andamento",
+    "awaiting_outcome" => "Aguardando resultado",
+    "completed" => "Concluída",
+    "failed" => "Falhou",
+    "canceled" => "Cancelada"
+  }.freeze
+
+  CALL_ATTEMPT_STATUS_LABELS = {
+    "created" => "Criada",
+    "dispatching" => "Enviando",
+    "queued" => "Na fila",
+    "ringing" => "Chamando",
+    "in_progress" => "Atendida",
+    "completed" => "Concluída",
+    "busy" => "Ocupado",
+    "no_answer" => "Não atendeu",
+    "canceled" => "Cancelada",
     "failed" => "Falhou"
   }.freeze
 
@@ -202,6 +226,35 @@ module ApplicationHelper
 
   def campaign_contact_status_label(status)
     CAMPAIGN_CONTACT_STATUS_LABELS.fetch(status.to_s)
+  end
+
+  def voice_operation_status_badge(status)
+    classes = {
+      "accepted" => "bg-sky-50 text-sky-700 ring-sky-200",
+      "scheduled" => "bg-violet-50 text-violet-700 ring-violet-200",
+      "dispatching" => "bg-amber-50 text-amber-700 ring-amber-200",
+      "in_progress" => "bg-emerald-50 text-emerald-700 ring-emerald-200",
+      "awaiting_outcome" => "bg-cyan-50 text-cyan-700 ring-cyan-200",
+      "completed" => "bg-slate-100 text-slate-700 ring-slate-200",
+      "failed" => "bg-rose-50 text-rose-700 ring-rose-200",
+      "canceled" => "bg-slate-100 text-slate-500 ring-slate-200"
+    }.fetch(status.to_s)
+    content_tag(:span, VOICE_OPERATION_STATUS_LABELS.fetch(status.to_s), class: "inline-flex rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset #{classes}")
+  end
+
+  def call_attempt_status_label(status)
+    CALL_ATTEMPT_STATUS_LABELS.fetch(status.to_s)
+  end
+
+  def voice_operation_purpose_label(purpose)
+    { "appointment_confirmation" => "Confirmação de agendamento" }.fetch(purpose.to_s, purpose.to_s.humanize)
+  end
+
+  def mask_phone(phone)
+    return "Não informado" if phone.blank?
+    return "••••" if phone.length <= 6
+
+    "#{phone.first(3)} •••••• #{phone.last(4)}"
   end
 
   def contact_consent_badge(status)

@@ -1,0 +1,25 @@
+<% content_for :title, "Nova ligação — LPvoz" %>
+
+<div class="mx-auto max-w-3xl">
+  <%= link_to "← Ligações", voice_operations_path, class: "text-sm font-bold text-emerald-700" %>
+  <header class="mt-5">
+    <p class="text-sm font-bold uppercase tracking-[0.18em] text-emerald-600">Operação individual</p>
+    <h1 class="mt-2 text-3xl font-black">Nova ligação</h1>
+    <p class="mt-2 text-slate-500">Somente contatos ativos, autorizados e fora da lista de supressão podem ser chamados.</p>
+  </header>
+
+  <%= form_with scope: :voice_operation, url: voice_operations_path, class: "mt-8 space-y-6 rounded-2xl border border-slate-200 bg-white p-7 shadow-sm" do |form| %>
+    <% if @voice_operation.errors.any? %>
+      <div class="rounded-xl bg-rose-50 p-4 text-sm font-semibold text-rose-700"><%= @voice_operation.errors.full_messages.to_sentence %></div>
+    <% end %>
+
+    <%= form.hidden_field :idempotency_key, value: @voice_operation.idempotency_key %>
+    <div><%= form.label :contact_id, "Contato", class: "text-sm font-bold" %><%= form.collection_select :contact_id, @contacts, :id, :name, { prompt: "Selecione um contato" }, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></div>
+    <div><%= form.label :agent_version_id, "Agente publicado", class: "text-sm font-bold" %><%= form.collection_select :agent_version_id, @agent_versions, :id, ->(version) { "#{version.agent.name} · v#{version.version_number}" }, { prompt: "Selecione uma versão" }, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></div>
+    <div><%= form.label :cadence_version_id, "Cadência publicada", class: "text-sm font-bold" %><%= form.collection_select :cadence_version_id, @cadence_versions, :id, ->(version) { "#{version.cadence.name} · v#{version.version_number}" }, { include_blank: "Sem cadência" }, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %><p class="mt-2 text-xs text-slate-400">Para o piloto clínico, selecione o fluxo com até duas ligações e fallback.</p></div>
+    <div><%= form.label :external_reference, "Referência externa", class: "text-sm font-bold" %><%= form.text_field :external_reference, required: true, maxlength: 255, placeholder: "appointment_123", class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %><p class="mt-2 text-xs text-slate-400">Use um identificador opaco, sem nome ou telefone.</p></div>
+    <div><%= form.label :purpose, "Finalidade", class: "text-sm font-bold" %><%= form.select :purpose, [["Confirmação de agendamento", "appointment_confirmation"]], {}, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %></div>
+    <div><%= form.label :scheduled_for, "Agendar para", class: "text-sm font-bold" %><%= form.datetime_local_field :scheduled_for, class: "mt-2 w-full rounded-xl border border-slate-300 px-4 py-3" %><p class="mt-2 text-xs text-slate-400">Deixe vazio para enviar agora.</p></div>
+    <div class="flex justify-end gap-3"><%= link_to "Cancelar", voice_operations_path, class: "rounded-xl border border-slate-300 px-5 py-3 text-sm font-bold" %><%= form.submit "Criar ligação", class: "rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white" %></div>
+  <% end %>
+</div>

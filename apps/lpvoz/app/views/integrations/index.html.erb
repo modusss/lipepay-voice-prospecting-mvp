@@ -1,0 +1,16 @@
+<% content_for :title, "Integrações — LPvoz" %>
+
+<div class="flex flex-col gap-7">
+  <header class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+    <div><p class="text-sm font-bold uppercase tracking-[0.18em] text-emerald-600">Contrato clínico</p><h1 class="mt-2 text-3xl font-black">Integrações</h1><p class="mt-2 text-slate-500">Cada instalação representa um tenant externo, seu segredo e o destino dos callbacks.</p></div>
+    <%= link_to "+ Nova integração", new_integration_path, class: "rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white" %>
+  </header>
+
+  <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <% if @integrations.any? %>
+      <div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-100"><thead class="bg-slate-50"><tr class="text-left text-xs font-bold uppercase tracking-wide text-slate-500"><th class="px-6 py-4">Instalação</th><th class="px-6 py-4">Tenant externo</th><th class="px-6 py-4">Estado</th><th class="px-6 py-4">Contrato</th><th class="px-6 py-4 text-right">Ação</th></tr></thead><tbody class="divide-y divide-slate-100"><% @integrations.each do |integration| %><tr><td class="px-6 py-4"><p class="font-bold"><%= integration.name %></p><p class="mt-1 font-mono text-xs text-slate-400"><%= integration.public_id %></p></td><td class="px-6 py-4 text-sm"><%= integration.external_tenant_id %></td><td class="px-6 py-4 text-sm font-bold"><%= integration.active? ? "Ativa" : "Revogada" %></td><td class="px-6 py-4 text-sm"><%= integration.contract_version %></td><td class="px-6 py-4 text-right"><%= link_to "Abrir", integration_path(integration), class: "text-sm font-bold text-emerald-700" %></td></tr><% end %></tbody></table></div>
+    <% else %>
+      <div class="px-6 py-16 text-center"><p class="font-bold text-slate-700">Nenhuma integração instalada.</p><p class="mt-2 text-sm text-slate-500">Crie a instalação do LPÓticas para iniciar o teste ponta a ponta.</p></div>
+    <% end %>
+  </section>
+</div>

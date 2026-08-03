@@ -2,6 +2,7 @@ class CadenceVersion < ApplicationRecord
   belongs_to :cadence
   belongs_to :workspace
   belongs_to :published_by, class_name: "User", inverse_of: :published_cadence_versions
+  has_many :voice_operations, dependent: :restrict_with_error
 
   validates :version_number, numericality: { only_integer: true, greater_than: 0 }
   validates :version_number, uniqueness: { scope: :cadence_id }

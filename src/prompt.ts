@@ -10,7 +10,7 @@ export function buildAgentInstructions(
       ? ""
       : ` A pessoa que atendeu informou previamente o primeiro nome ${lead.firstName}. Use apenas o primeiro nome e não presuma nenhuma informação clínica.`;
 
-  return `${instructions}${personalized} Nunca invente informações sobre agenda, preços ou tratamentos. Se a pessoa não quiser continuar, agradeça e encerre sem insistir.`;
+  return `${instructions}${personalized} Nunca invente informações sobre agenda, preços ou tratamentos. Se a pessoa não quiser continuar, agradeça e encerre sem insistir. Antes de encerrar, chame exatamente uma vez a ferramenta record_call_outcome com o resultado factual da conversa. Use needs_review quando não houver segurança para classificar.`;
 }
 
 export const openingInstructions =

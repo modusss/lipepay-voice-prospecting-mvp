@@ -131,9 +131,48 @@ export const outboundCallSchema = z.object({
 
 export type OutboundCallRequest = z.infer<typeof outboundCallSchema>;
 
+export const internalOutboundCallSchema = outboundCallSchema.extend({
+  operationId: z.string().regex(/^vop_[a-f0-9]{24}$/),
+  attemptId: z.string().regex(/^cat_[a-f0-9]{24}$/),
+});
+
+export const callOutcomeSchema = z.object({
+  classification: z.enum([
+    "confirmed",
+    "reschedule_requested",
+    "human_contact_requested",
+    "wrong_person",
+    "opt_out",
+    "declined",
+    "needs_review",
+  ]),
+  identity_status: z.enum([
+    "confirmed",
+    "wrong_person",
+    "not_determined",
+  ]),
+  summary: z.string().trim().min(1).max(2_000),
+  collected_data: z.record(z.string(), z.unknown()).default({}),
+  confidence: z.number().min(0).max(1).nullable().optional(),
+  needs_review: z.boolean(),
+  next_action: z.enum([
+    "end",
+    "human_handoff",
+    "request_whatsapp",
+  ]),
+});
+
+export type CallOutcome = z.infer<typeof callOutcomeSchema>;
+
+export type InternalOutboundCallRequest = z.infer<
+  typeof internalOutboundCallSchema
+>;
+
 export type LeadContext = {
   id: string;
   to: string;
+  operationId?: string;
+  attemptId?: string;
   firstName?: string;
   instructions?: string;
   settings?: CallSettings;

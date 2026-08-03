@@ -321,21 +321,17 @@ module Lpvoz
                 configuration: { "outcome" => "qualificado" }
               },
               {
-                seed_key: "no-answer-condition",
-                name: "Verificar se não atendeu",
-                description: "Prosseguir somente quando a tentativa não gerar conversa.",
-                step_type: :condition,
-                configuration: {
-                  "condition_field" => "resultado",
-                  "condition_operator" => "igual_a",
-                  "condition_value" => "nao_atendeu"
-                }
-              },
-              {
                 seed_key: "wait-two-hours",
                 name: "Aguardar duas horas",
                 step_type: :wait,
                 configuration: { "wait_amount" => "2", "wait_unit" => "horas" }
+              },
+              {
+                seed_key: "last-call",
+                name: "Última tentativa de ligação",
+                description: "Executar somente após não atendimento e dentro da janela permitida.",
+                step_type: :phone_call,
+                configuration: { "outcome" => "confirmacao_clinica" }
               },
               {
                 seed_key: "whatsapp-follow-up",

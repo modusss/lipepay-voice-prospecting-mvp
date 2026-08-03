@@ -3,9 +3,10 @@
 Aplicação Rails que funciona como plano de controle da Plataforma de Operações
 Conversacionais da LipePay.
 
-O LPvoz administrará workspaces, usuários, contatos, consentimentos, agentes,
-campanhas, tarefas, WhatsApp, resultados, auditoria e custos. O transporte de
-áudio em tempo real continuará no Voice Gateway Node.js/TypeScript.
+O LPvoz administra workspaces, contatos, consentimentos, agentes, operações de
+voz, resultados, auditoria e custos. O transporte de áudio em tempo real
+continua no Voice Gateway Node.js/TypeScript. WhatsApp e campanhas permanecem
+fora do caminho ativo do piloto.
 
 ## Stack
 
@@ -25,7 +26,7 @@ campanhas, tarefas, WhatsApp, resultados, auditoria e custos. O transporte de
 - limitação de tentativas de login;
 - recuperação de senha com invalidação das sessões anteriores;
 - workspaces e perfis `owner`, `admin`, `operator` e `analyst`;
-- dashboard com métricas reais;
+- dashboard com funil factual de voz, resultados e custos persistidos;
 - tarefas manuais, de ligação, WhatsApp ou integração;
 - criação, edição, exclusão, filtros e busca;
 - agendamento, prioridade, responsável e prazo;
@@ -33,26 +34,28 @@ campanhas, tarefas, WhatsApp, resultados, auditoria e custos. O transporte de
 - agentes com identidade, instruções, conhecimento, roteiro, voz, modelo,
   ferramentas, coleta de dados e classificações;
 - publicação de versões imutáveis dos agentes;
-- fluxos lineares com ligação, WhatsApp, espera, condição, webhook, tarefa
-  manual e encerramento;
+- fluxos lineares do MVP com ligação, espera, solicitação de WhatsApp ao sistema
+  clínico, handoff humano e encerramento;
 - editor de etapas com inclusão, edição, exclusão e reordenação;
 - publicação de versões imutáveis dos fluxos;
 - contatos com origem, tags, consentimento e supressão;
-- campanhas com agente, fluxo, janela, canais e contatos inscritos;
-- ativação, pausa e conclusão manual das campanhas;
-- isolamento de tarefas, agentes, fluxos, contatos e campanhas pelo workspace.
+- operação individual idempotente com tentativas, eventos, resultado e custo;
+- integração por tenant com segredo criptografado, HMAC, rotação e callbacks;
+- cadência de até duas tentativas, janela de contato, cancelamento e supressão;
+- classificação estruturada vinda do agente Realtime e revisão manual;
+- timeline operacional, auditoria e reenvio manual de callbacks;
+- isolamento de todos os registros operacionais pelo workspace.
 
 ## Estado e foco de execução
 
-Este repositório é o destino canônico do produto, mas a implementação
-experimental equivalente possui um commit adicional com estruturas de agentes,
-cadências, contatos e campanhas. O primeiro marco é consolidar essa divergência
-sem manter duas linhas de desenvolvimento.
+Este repositório é o destino canônico do produto. Em 2 de agosto de 2026, o
+commit adicional da implementação experimental foi incorporado por
+fast-forward, reunindo agentes, cadências, contatos e campanhas na mesma linha
+de desenvolvimento.
 
-Depois da consolidação, o caminho crítico é a ligação individual durável.
-Campanhas, canvas, CRM, inbox própria e conexão WhatsApp não devem ser expandidos
-antes dos gates do MVP. Estruturas administrativas existentes não comprovam a
-execução operacional do recurso.
+O lado LPVoz da ligação individual, integração e cadência mínima está pronto
+para o gate ponta a ponta com o LPÓticas. Campanhas, canvas, CRM, inbox própria
+e conexão WhatsApp continuam bloqueados até a decisão do piloto.
 
 ## Preparação local
 
@@ -140,8 +143,9 @@ Depois, acesse:
 - tarefas: <http://localhost:3000/tarefas>;
 - agentes: <http://localhost:3000/agentes>;
 - fluxos: <http://localhost:3000/fluxos>;
-- campanhas: <http://localhost:3000/campanhas>;
 - contatos: <http://localhost:3000/contatos>;
+- ligações: <http://localhost:3000/ligacoes>;
+- integrações: <http://localhost:3000/integracoes>;
 - healthcheck: <http://localhost:3000/up>.
 
 ## Verificações
@@ -151,6 +155,23 @@ bin/rails test
 bin/rubocop
 bin/brakeman --no-pager
 ```
+
+## Integração e gateway local
+
+Execute o Rails na porta `3000` e o gateway na porta `3100`. No ambiente do
+Rails, configure:
+
+```text
+VOICE_GATEWAY_ADAPTER=http
+VOICE_GATEWAY_URL=http://127.0.0.1:3100
+VOICE_GATEWAY_SHARED_SECRET=<mesmo segredo do gateway>
+INTEGRATION_DELIVERY_ADAPTER=http
+```
+
+No gateway, use `CONTROL_PLANE_CALLBACK_URL` apontando para
+`http://127.0.0.1:3000/internal/v1/voice_events`. O gateway deriva desse
+endereço o endpoint de recuperação de contexto. O contrato completo está em
+[`contracts/internal-api.openapi.yml`](../../contracts/internal-api.openapi.yml).
 
 ## Papel arquitetural
 
@@ -165,3 +186,4 @@ Consulte também:
 - [ADR 0001 — Rails e Node](../../docs/adr/0001-rails-control-plane-node-media-plane.md);
 - [ADR 0002 — Multi-tenancy por workspace](../../docs/adr/0002-multi-tenancy-by-workspace.md);
 - [ADR 0003 — LPVoz separado e corte clínico](../../docs/adr/0003-lpvoz-separate-clinical-vertical-slice.md).
+- [ADR 0004 — Resultado estruturado e cadência linear](../../docs/adr/0004-structured-realtime-outcome-and-linear-cadence.md).

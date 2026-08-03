@@ -113,4 +113,32 @@ export interface RealtimeGateway {
   ): Promise<void>;
   startGreeting(callId: string, instructions: string): void;
 }
+
+export type ControlPlaneEvent = {
+  event_id: string;
+  event_type: string;
+  occurred_at: string;
+  operation_id: string;
+  attempt_id: string;
+  source: "twilio" | "voice_gateway";
+  data: Record<string, unknown>;
+};
+
+export type RecoveredCallContext = {
+  operationId: string;
+  attemptId: string;
+  leadId: string;
+  to: string;
+  firstName?: string;
+  instructions?: string;
+  settings?: CallSettings;
+};
+
+export interface ControlPlaneGateway {
+  publishEvent(event: ControlPlaneEvent): Promise<void>;
+  fetchCallContext(input: {
+    operationId: string;
+    attemptId: string;
+  }): Promise<RecoveredCallContext | undefined>;
+}
 import type { CallSettings } from "./domain.js";

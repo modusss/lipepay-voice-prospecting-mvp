@@ -52,23 +52,24 @@
                 class: "flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold #{request.path.start_with?(flows_path) ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:bg-white/5 hover:text-white"}" do %>
                 <span class="mr-3">⑂</span> Fluxos
               <% end %>
-              <%= link_to campaigns_path,
-                class: "flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold #{request.path.start_with?(campaigns_path) ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:bg-white/5 hover:text-white"}" do %>
-                <span class="mr-3">◈</span> Campanhas
+              <%= link_to voice_operations_path,
+                class: "flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold #{request.path.start_with?(voice_operations_path) ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:bg-white/5 hover:text-white"}" do %>
+                <span class="mr-3">☎</span> Ligações
               <% end %>
               <%= link_to contacts_path,
                 class: "flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold #{request.path.start_with?(contacts_path) ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:bg-white/5 hover:text-white"}" do %>
                 <span class="mr-3">◌</span> Contatos
               <% end %>
+              <% if can_manage_operation? %><%= link_to integrations_path,
+                class: "flex items-center rounded-xl px-3 py-2.5 text-sm font-semibold #{request.path.start_with?(integrations_path) ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:bg-white/5 hover:text-white"}" do %>
+                <span class="mr-3">↔</span> Integrações
+              <% end %><% end %>
             </div>
           </div>
 
           <div>
             <p class="px-3 text-[11px] font-bold uppercase tracking-[0.2em] text-slate-600">Canais</p>
             <div class="mt-3 space-y-1">
-              <span class="flex cursor-not-allowed items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600" title="Próximo marco">
-                <span class="mr-3">☎</span> Voz
-              </span>
               <span class="flex cursor-not-allowed items-center rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600" title="Próximo marco">
                 <span class="mr-3">◍</span> WhatsApp
               </span>
@@ -96,8 +97,9 @@
                   <%= link_to "Tarefas", tasks_path, class: "text-emerald-700" %>
                   <%= link_to "Agentes", agents_path, class: "text-emerald-700" %>
                   <%= link_to "Fluxos", flows_path, class: "text-emerald-700" %>
-                  <%= link_to "Campanhas", campaigns_path, class: "text-emerald-700" %>
+                  <%= link_to "Ligações", voice_operations_path, class: "text-emerald-700" %>
                   <%= link_to "Contatos", contacts_path, class: "text-emerald-700" %>
+                  <% if can_manage_operation? %><%= link_to "Integrações", integrations_path, class: "text-emerald-700" %><% end %>
                 </div>
               </div>
             </div>

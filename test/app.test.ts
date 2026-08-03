@@ -1,9 +1,11 @@
+import { createHmac } from "node:crypto";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import type { AppConfig } from "../src/config.js";
 import type {
   ElevenLabsGateway,
+  ControlPlaneGateway,
   RealtimeGateway,
   TelephonyGateway,
 } from "../src/contracts.js";
@@ -16,6 +18,7 @@ function createConfig(
     port: 3000,
     publicBaseUrl: "https://voice.example.test",
     internalApiToken: "internal-token-with-at-least-24-characters",
+    gatewaySharedSecret: "gateway-shared-secret-with-32-characters",
     maxCallDurationSeconds: 180,
     voiceTransport: "media-stream",
     testMode: true,
@@ -99,6 +102,24 @@ function createElevenLabsMock(): ElevenLabsGateway {
       contentType: "audio/mpeg",
     }),
   };
+}
+
+function createControlPlaneMock(): ControlPlaneGateway {
+  return {
+    publishEvent: vi.fn().mockResolvedValue(undefined),
+    fetchCallContext: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
+function gatewaySignature(
+  rawBody: string,
+  timestamp: string,
+  secret: string,
+): string {
+  const digest = createHmac("sha256", secret)
+    .update(`${timestamp}.${rawBody}`)
+    .digest("hex");
+  return `sha256=${digest}`;
 }
 
 function createCallSettings(
@@ -679,6 +700,146 @@ describe("voice prospecting app", () => {
         "https://voice.example.test/twilio/call-status",
       timeLimitSeconds: 180,
     });
+  });
+
+  it("cria uma chamada interna assinada de forma idempotente", async () => {
+    const config = createConfig();
+    const telephony = createTelephonyMock();
+    const app = createApp({
+      config,
+      telephony,
+      realtime: createRealtimeMock(),
+    });
+    const payload = {
+      operationId: "vop_aaaaaaaaaaaaaaaaaaaaaaaa",
+      attemptId: "cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+      to: "+5571999999999",
+      leadId: "cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+      firstName: "Ana",
+      instructions:
+        "Confirme o comparecimento com clareza, sem solicitar dados clínicos.",
+    };
+    const rawBody = JSON.stringify(payload);
+    const timestamp = new Date().toISOString();
+    const signature = gatewaySignature(
+      rawBody,
+      timestamp,
+      config.gatewaySharedSecret,
+    );
+
+    const first = await request(app)
+      .post("/internal/v1/calls")
+      .set("Content-Type", "application/json")
+      .set("Idempotency-Key", "4cb17cae-5f6e-4acd-980d-4bbcc35c41e0")
+      .set("X-LPvoz-Timestamp", timestamp)
+      .set("X-LPvoz-Signature", signature)
+      .send(rawBody);
+    const second = await request(app)
+      .post("/internal/v1/calls")
+      .set("Content-Type", "application/json")
+      .set("Idempotency-Key", "4cb17cae-5f6e-4acd-980d-4bbcc35c41e0")
+      .set("X-LPvoz-Timestamp", timestamp)
+      .set("X-LPvoz-Signature", signature)
+      .send(rawBody);
+
+    expect(first.status).toBe(202);
+    expect(second.status).toBe(202);
+    expect(second.body).toEqual(first.body);
+    expect(telephony.createCall).toHaveBeenCalledTimes(1);
+    expect(telephony.createCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        twimlUrl:
+          "https://voice.example.test/twilio/connect-agent?leadId=cat_bbbbbbbbbbbbbbbbbbbbbbbb&operationId=vop_aaaaaaaaaaaaaaaaaaaaaaaa&attemptId=cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+        statusCallbackUrl:
+          "https://voice.example.test/twilio/call-status?operationId=vop_aaaaaaaaaaaaaaaaaaaaaaaa&attemptId=cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+      }),
+    );
+  });
+
+  it("recupera do Rails o contexto perdido antes de responder o TwiML", async () => {
+    const controlPlane = createControlPlaneMock();
+    vi.mocked(controlPlane.fetchCallContext).mockResolvedValue({
+      operationId: "vop_aaaaaaaaaaaaaaaaaaaaaaaa",
+      attemptId: "cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+      leadId: "cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+      to: "+5571999999999",
+      firstName: "Ana",
+      instructions:
+        "Confirme o comparecimento sem solicitar informações clínicas.",
+    });
+    const app = createApp({
+      config: createConfig(),
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+      controlPlane,
+      leadStore: new LeadContextStore(),
+    });
+
+    const response = await request(app)
+      .post(
+        "/twilio/connect-agent?leadId=cat_bbbbbbbbbbbbbbbbbbbbbbbb&operationId=vop_aaaaaaaaaaaaaaaaaaaaaaaa&attemptId=cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+      )
+      .send({});
+
+    expect(response.status).toBe(200);
+    expect(controlPlane.fetchCallContext).toHaveBeenCalledWith({
+      operationId: "vop_aaaaaaaaaaaaaaaaaaaaaaaa",
+      attemptId: "cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+    });
+    expect(response.text).toContain("<Parameter name=\"leadId\"");
+    expect(response.text).toContain("operationId");
+  });
+
+  it("rejeita assinatura interna inválida", async () => {
+    const app = createApp({
+      config: createConfig(),
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+    });
+
+    const response = await request(app)
+      .post("/internal/v1/calls")
+      .set("Content-Type", "application/json")
+      .set("Idempotency-Key", "4cb17cae-5f6e-4acd-980d-4bbcc35c41e0")
+      .set("X-LPvoz-Timestamp", new Date().toISOString())
+      .set("X-LPvoz-Signature", "sha256=invalid")
+      .send(JSON.stringify({ to: "+5571999999999" }));
+
+    expect(response.status).toBe(401);
+  });
+
+  it("publica o status Twilio normalizado no plano de controle", async () => {
+    const controlPlane = createControlPlaneMock();
+    const app = createApp({
+      config: createConfig(),
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+      controlPlane,
+    });
+
+    const response = await request(app)
+      .post(
+        "/twilio/call-status?operationId=vop_aaaaaaaaaaaaaaaaaaaaaaaa&attemptId=cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+      )
+      .type("form")
+      .send({
+        CallSid: "CA123",
+        CallStatus: "no-answer",
+        SequenceNumber: "4",
+        CallDuration: "18",
+      });
+
+    expect(response.status).toBe(204);
+    expect(controlPlane.publishEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event_id: "twilio_CA123_4_no_answer",
+        event_type: "call.no_answer",
+        operation_id: "vop_aaaaaaaaaaaaaaaaaaaaaaaa",
+        attempt_id: "cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+        source: "twilio",
+        data: { duration_seconds: 18 },
+      }),
+    );
   });
 
   it("gera TwiML com Media Stream bidirecional", async () => {
