@@ -132,6 +132,18 @@ ambiente descartável, habilite-o explicitamente com
 
 ## Execução
 
+Na raiz do repositório, o caminho recomendado inicia Rails e Voice Gateway,
+aplica migrações e pré-compila os assets:
+
+```sh
+./start.sh
+```
+
+A aplicação fica disponível em <http://localhost:3002>. `Ctrl+C` encerra os
+dois processos.
+
+Para executar somente o Rails durante desenvolvimento:
+
 ```sh
 bin/dev
 ```

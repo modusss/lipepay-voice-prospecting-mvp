@@ -124,6 +124,18 @@ No painel do projeto OpenAI:
 
 ## Executar localmente
 
+O caminho recomendado prepara o banco e os assets, inicia o Rails na porta
+`3002` e o Voice Gateway na porta `3100`:
+
+```bash
+./start.sh
+```
+
+O comando mantém os dois serviços ativos e os encerra em conjunto com
+`Ctrl+C`. A aplicação fica disponível em <http://localhost:3002>.
+
+Para iniciar somente o gateway durante desenvolvimento:
+
 Terminal 1:
 
 ```bash
