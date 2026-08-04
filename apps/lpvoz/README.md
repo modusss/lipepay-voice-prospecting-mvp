@@ -132,8 +132,8 @@ ambiente descartável, habilite-o explicitamente com
 
 ## Execução
 
-Na raiz do repositório, o caminho recomendado inicia Rails e Voice Gateway,
-aplica migrações e pré-compila os assets:
+O caminho recomendado inicia Rails e Voice Gateway, aplica migrações e
+pré-compila os assets. Execute a partir desta pasta (`apps/lpvoz`):
 
 ```sh
 ./start.sh
@@ -150,15 +150,15 @@ bin/dev
 
 Depois, acesse:
 
-- aplicação: <http://localhost:3000>;
-- login interno: <http://localhost:3000/login>;
-- tarefas: <http://localhost:3000/tarefas>;
-- agentes: <http://localhost:3000/agentes>;
-- fluxos: <http://localhost:3000/fluxos>;
-- contatos: <http://localhost:3000/contatos>;
-- ligações: <http://localhost:3000/ligacoes>;
-- integrações: <http://localhost:3000/integracoes>;
-- healthcheck: <http://localhost:3000/up>.
+- aplicação: <http://localhost:3002>;
+- login interno: <http://localhost:3002/login>;
+- tarefas: <http://localhost:3002/tarefas>;
+- agentes: <http://localhost:3002/agentes>;
+- fluxos: <http://localhost:3002/fluxos>;
+- contatos: <http://localhost:3002/contatos>;
+- ligações: <http://localhost:3002/ligacoes>;
+- integrações: <http://localhost:3002/integracoes>;
+- healthcheck: <http://localhost:3002/up>.
 
 ## Verificações
 
