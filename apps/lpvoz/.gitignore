@@ -2,6 +2,7 @@
 /.env*
 !/.env.example
 /.kamal/secrets
+/config/deploy/local.rb
 /config/master.key
 /config/credentials/*.key
 

@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+ROOT_SSH="${1:-root@169.58.81.102}"
+PUBKEY="${2:-${HOME}/.ssh/id_ed25519.pub}"
+DEPLOY_USER="${DEPLOY_USER:-deploy}"
+HOST="${ROOT_SSH#*@}"
+ROOT_KEY="${ROOT_SSH_KEY:-}"
+
+SSH_OPTS=( -t )
+if [[ -n "${ROOT_KEY}" ]]; then
+  SSH_OPTS+=( -i "${ROOT_KEY}" -o IdentitiesOnly=yes )
+fi
+
+if [[ ! -f "${PUBKEY}" ]]; then
+  printf 'Chave pública não encontrada: %s\n' "${PUBKEY}" >&2
+  exit 1
+fi
+
+PUBKEY_CONTENT="$(cat "${PUBKEY}")"
+
+printf 'Conectando em %s para autorizar %s em %s...\n' "${ROOT_SSH}" "${PUBKEY}" "${DEPLOY_USER}"
+
+ssh "${SSH_OPTS[@]}" "${ROOT_SSH}" "bash -s" <<EOF
+set -Eeuo pipefail
+
+deploy_user="${DEPLOY_USER}"
+home_dir="/home/\${deploy_user}"
+auth_keys="\${home_dir}/.ssh/authorized_keys"
+pubkey='${PUBKEY_CONTENT}'
+
+if ! id "\${deploy_user}" >/dev/null 2>&1; then
+  echo "Usuário \${deploy_user} não existe." >&2
+  exit 1
+fi
+
+mkdir -p "\${home_dir}/.ssh"
+chmod 700 "\${home_dir}/.ssh"
+touch "\${auth_keys}"
+chmod 600 "\${auth_keys}"
+
+if grep -qxF "\${pubkey}" "\${auth_keys}"; then
+  echo "Chave já estava autorizada."
+else
+  printf '%s\n' "\${pubkey}" >> "\${auth_keys}"
+  echo "Chave adicionada."
+fi
+
+chown -R "\${deploy_user}:\${deploy_user}" "\${home_dir}/.ssh"
+EOF
+
+printf '\nValidando deploy@%s...\n' "${HOST}"
+ssh -i "${PUBKEY%.pub}" -o IdentitiesOnly=yes -o BatchMode=yes "${DEPLOY_USER}@${HOST}" "echo 'SSH OK como ${DEPLOY_USER}'"

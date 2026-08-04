@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+APP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${APP_ROOT}"
+
+HOST="${CAP_SSH_HOST:-169.58.81.102}"
+USER="${CAP_SSH_USER:-deploy}"
+KEY="${CAP_SSH_KEY:-${HOME}/.ssh/id_ed25519}"
+PUBKEY="${KEY}.pub"
+
+printf 'LPvoz SSH check\n'
+printf '  host: %s\n' "${HOST}"
+printf '  user: %s\n' "${USER}"
+printf '  key:  %s\n\n' "${KEY}"
+
+if [[ ! -f "${KEY}" ]]; then
+  printf 'Chave privada não encontrada: %s\n' "${KEY}" >&2
+  exit 1
+fi
+
+if ssh-add -l >/dev/null 2>&1; then
+  ssh-add --apple-use-keychain "${KEY}" 2>/dev/null || ssh-add "${KEY}" 2>/dev/null || true
+fi
+
+if ssh -i "${KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 "${USER}@${HOST}" "echo SSH OK como ${USER}" 2>/dev/null; then
+  printf '\nConexão OK. Capistrano deve funcionar.\n'
+  exit 0
+fi
+
+ssh_error="$(ssh -i "${KEY}" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 "${USER}@${HOST}" "echo OK" 2>&1 || true)"
+
+if [[ "${ssh_error}" == *"Connection refused"* || "${ssh_error}" == *"Operation timed out"* || "${ssh_error}" == *"No route to host"* ]]; then
+  printf '\nFalha de rede: não foi possível conectar em %s:22\n' "${HOST}" >&2
+  printf '%s\n\n' "${ssh_error}" >&2
+  printf 'Verifique VPN, firewall IBM Cloud ou se o SSH do servidor está ativo.\n' >&2
+  exit 1
+fi
+
+printf '\nFalha: %s@%s rejeitou a chave %s\n\n' "${USER}" "${HOST}" "${KEY}" >&2
+
+if [[ -f "${PUBKEY}" ]]; then
+  printf 'Chave pública desta máquina:\n\n'
+  cat "${PUBKEY}"
+  printf '\n\n'
+fi
+
+printf 'Correção (escolha uma opção):\n\n'
+printf '1) Se você entra como root:\n'
+printf '   bin/setup-deploy-ssh root@%s %s\n\n' "${HOST}" "${PUBKEY}"
+printf '2) Manualmente no servidor (como root):\n'
+printf '   mkdir -p /home/deploy/.ssh\n'
+printf '   nano /home/deploy/.ssh/authorized_keys   # cole a chave acima\n'
+printf '   chown -R deploy:deploy /home/deploy/.ssh\n'
+printf '   chmod 700 /home/deploy/.ssh\n'
+printf '   chmod 600 /home/deploy/.ssh/authorized_keys\n\n'
+printf '3) Chave diferente:\n'
+printf '   CAP_SSH_KEY=~/.ssh/outra_chave ./bin/ssh-check\n'
+
+exit 1

@@ -17,6 +17,8 @@ set :bundle_jobs, 4
 set :conditionally_migrate, true
 set :passenger_restart_with_touch, true
 
+append :linked_files, ".env", "config/master.key"
+
 append :linked_dirs,
   "log",
   "storage",

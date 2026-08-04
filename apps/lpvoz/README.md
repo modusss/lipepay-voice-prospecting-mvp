@@ -174,20 +174,79 @@ O deploy usa Capistrano, releases atômicos e Passenger. Execute a partir desta
 pasta com acesso SSH ao usuário `deploy`:
 
 ```sh
-bundle exec cap production deploy:check
+./dep                    # deploy completo (abreviação)
+./dep deploy:check       # verificar pré-requisitos
+./dep deploy:rollback    # voltar ao release anterior
+```
+
+Comandos operacionais:
+
+```sh
+./dep env:edit           # editar /var/www/lpvoz/shared/.env
+TARGET=gateway ./dep env:edit   # editar .env do Voice Gateway
+./dep rails:c            # console Rails em produção
+./dep db:migrate         # migrar banco e reiniciar Passenger
+./dep db:seed            # carregar seeds (exige LPVOZ_ENABLE_DEMO_SEED=1 em produção)
+```
+
+Equivalentes explícitos:
+
+```sh
 bundle exec cap production deploy
+bundle exec cap production env:edit
+bundle exec cap production rails:c
+bundle exec cap production db:migrate
+bundle exec cap production db:seed
 ```
 
 Para testar uma branch antes de incorporá-la à `main`:
 
 ```sh
-BRANCH=nome-da-branch bundle exec cap production deploy
+BRANCH=nome-da-branch ./dep
 ```
 
 Rollback para o release anterior:
 
 ```sh
-bundle exec cap production deploy:rollback
+./dep deploy:rollback
+```
+
+### Acesso SSH
+
+Antes de qualquer comando Capistrano, valide a conexão:
+
+```sh
+./bin/ssh-check
+```
+
+O Capistrano conecta como `deploy@169.58.81.102` com a chave
+`~/.ssh/id_ed25519`. Se você entra como `root` com **outra chave**, autorize
+o `deploy` assim:
+
+```sh
+ROOT_SSH_KEY=~/.ssh/sua_chave_root bin/setup-deploy-ssh
+# ou: bin/setup-deploy-ssh root@169.58.81.102 ~/.ssh/id_ed25519.pub
+```
+
+Teste antes de rodar o Capistrano:
+
+```sh
+ssh deploy@169.58.81.102 "echo OK"
+./dep rails:c
+```
+
+Variáveis opcionais:
+
+```sh
+CAP_SSH_USER=deploy CAP_SSH_KEY=~/.ssh/id_ed25519 ./dep rails:c
+CAP_SSH_FORWARD_AGENT=true ./dep
+LPVOZ_SKIP_SSH_CHECK=1 ./dep deploy   # pula o pré-check
+```
+
+Override local permanente (não vai para o Git):
+
+```sh
+cp config/deploy/local.rb.example config/deploy/local.rb
 ```
 
 ## Integração e gateway local
