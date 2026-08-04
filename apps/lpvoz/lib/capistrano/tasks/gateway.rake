@@ -35,6 +35,7 @@ namespace :gateway do
 
       execute :ln, "-sfn", gateway_release, gateway_current_next
       execute :mv, "-Tf", gateway_current_next, File.join(gateway_root, "current")
+      execute :touch, File.join(gateway_root, "restart.trigger")
 
       release_names = capture(
         :find,
