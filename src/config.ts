@@ -16,6 +16,7 @@ const optionalSecret = (minimumLength: number) =>
 
 const envSchema = z
   .object({
+    HOST: z.ipv4().default("127.0.0.1"),
     PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
     PUBLIC_BASE_URL: z.string().url(),
     INTERNAL_API_TOKEN: z.string().min(24),
@@ -101,6 +102,7 @@ const envSchema = z
   });
 
 export type AppConfig = {
+  host: string;
   port: number;
   publicBaseUrl: string;
   internalApiToken: string;
@@ -150,6 +152,7 @@ export function loadConfig(
   const env = envSchema.parse(source);
 
   return {
+    host: env.HOST,
     port: env.PORT,
     publicBaseUrl: env.PUBLIC_BASE_URL.replace(/\/+$/, ""),
     internalApiToken: env.INTERNAL_API_TOKEN,

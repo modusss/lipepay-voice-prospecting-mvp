@@ -54,8 +54,8 @@ const mediaBridge =
 
 mediaBridge?.attach(server);
 
-server.listen(config.port, () => {
-  console.info(`Servidor iniciado na porta ${config.port}.`, {
+server.listen(config.port, config.host, () => {
+  console.info(`Servidor iniciado em ${config.host}:${config.port}.`, {
     publicBaseUrl: config.publicBaseUrl,
     testMode: config.testMode,
     voiceTransport: config.voiceTransport,

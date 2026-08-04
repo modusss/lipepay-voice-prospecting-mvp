@@ -15,6 +15,7 @@ function createConfig(
   overrides: Partial<AppConfig> = {},
 ): AppConfig {
   return {
+    host: "127.0.0.1",
     port: 3000,
     publicBaseUrl: "https://voice.example.test",
     internalApiToken: "internal-token-with-at-least-24-characters",
