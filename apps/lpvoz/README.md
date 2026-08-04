@@ -168,6 +168,28 @@ bin/rubocop
 bin/brakeman --no-pager
 ```
 
+## Deploy de produção
+
+O deploy usa Capistrano, releases atômicos e Passenger. Execute a partir desta
+pasta com acesso SSH ao usuário `deploy`:
+
+```sh
+bundle exec cap production deploy:check
+bundle exec cap production deploy
+```
+
+Para testar uma branch antes de incorporá-la à `main`:
+
+```sh
+BRANCH=nome-da-branch bundle exec cap production deploy
+```
+
+Rollback para o release anterior:
+
+```sh
+bundle exec cap production deploy:rollback
+```
+
 ## Integração e gateway local
 
 Execute o Rails na porta `3000` e o gateway na porta `3100`. No ambiente do
