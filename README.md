@@ -25,6 +25,22 @@ validação clínica.
 - [Contrato interno](contracts/internal-api.openapi.yml): operações, comandos e
   eventos assinados entre LPÓticas, Rails e gateway.
 
+## Operações de produção
+
+O `Capfile` da raiz encaminha os comandos para a aplicação Rails. Execute
+diretamente a partir da pasta principal do repositório:
+
+```bash
+cap production env:edit
+cap production rails:c
+```
+
+Para editar o ambiente do Voice Gateway:
+
+```bash
+TARGET=gateway cap production env:edit
+```
+
 ## Fluxo
 
 ```text

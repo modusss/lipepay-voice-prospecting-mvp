@@ -203,7 +203,7 @@ bundle exec cap production db:seed
 preferir. Antes de editar, a task cria um backup com sufixo `.backup`, preserva
 a permissão `600` e restaura o arquivo anterior se a sintaxe ficar inválida.
 Ao editar o ambiente do gateway, o serviço Node é reiniciado automaticamente.
-Para o ambiente Rails, execute `bundle exec cap production deploy:restart`
+Para o ambiente Rails, execute `cap production deploy:restart`
 depois de salvar.
 
 Para testar uma branch antes de incorporá-la à `main`:

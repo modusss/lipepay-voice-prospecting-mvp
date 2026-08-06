@@ -85,7 +85,7 @@ namespace :env do
     if target == "gateway"
       puts "Voice Gateway reiniciado automaticamente."
     else
-      puts "Reinicie o Rails com: bundle exec cap production deploy:restart"
+      puts "Reinicie o Rails com: cap production deploy:restart"
     end
   end
 end
