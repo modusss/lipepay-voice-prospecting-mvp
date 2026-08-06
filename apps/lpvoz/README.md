@@ -182,7 +182,7 @@ pasta com acesso SSH ao usuário `deploy`:
 Comandos operacionais:
 
 ```sh
-./dep env:edit           # editar /var/www/lpvoz/shared/.env
+./dep env:edit           # editar /var/www/lpvoz/shared/.env.production
 TARGET=gateway ./dep env:edit   # editar .env do Voice Gateway
 ./dep rails:c            # console Rails em produção
 ./dep db:migrate         # migrar banco e reiniciar Passenger
@@ -198,6 +198,13 @@ bundle exec cap production rails:c
 bundle exec cap production db:migrate
 bundle exec cap production db:seed
 ```
+
+`env:edit` abre `nano` por padrão; use `EDITOR=vim` ou outro editor quando
+preferir. Antes de editar, a task cria um backup com sufixo `.backup`, preserva
+a permissão `600` e restaura o arquivo anterior se a sintaxe ficar inválida.
+Ao editar o ambiente do gateway, o serviço Node é reiniciado automaticamente.
+Para o ambiente Rails, execute `bundle exec cap production deploy:restart`
+depois de salvar.
 
 Para testar uma branch antes de incorporá-la à `main`:
 

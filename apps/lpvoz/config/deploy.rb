@@ -7,6 +7,9 @@ set :branch, ENV.fetch("BRANCH", "main")
 
 set :deploy_to, "/var/www/lpvoz"
 set :rails_env, "production"
+set :rails_env_file, "/var/www/lpvoz/shared/.env.production"
+set :gateway_env_file, "/var/www/lpvoz-gateway/shared/.env"
+set :gateway_restart_trigger, "/var/www/lpvoz-gateway/restart.trigger"
 set :keep_releases, 5
 
 set :rbenv_type, :user
@@ -16,8 +19,6 @@ set :bundle_without, %w[development test].join(" ")
 set :bundle_jobs, 4
 set :conditionally_migrate, true
 set :passenger_restart_with_touch, true
-
-append :linked_files, ".env", "config/master.key"
 
 append :linked_dirs,
   "log",
