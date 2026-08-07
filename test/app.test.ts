@@ -951,9 +951,8 @@ describe("voice prospecting app", () => {
       "sip:proj_test123@sip.api.openai.com;transport=tls",
     );
     expect(response.text).toContain("x-lead-id=lead-sip");
-    expect(response.text).toContain(
-      "Olá. Estamos conectando você ao assistente da LipePay.",
-    );
+    expect(response.text).not.toContain("<Say");
+    expect(response.text).toContain("<Dial");
     expect(response.text).toContain(
       'action="https://voice.example.test/twilio/dial-status"',
     );

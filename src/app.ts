@@ -691,11 +691,8 @@ export function createApp(dependencies: Dependencies) {
         return;
       }
 
+      // Intentionally skip a pre-connect <Say> so the Realtime agent can greet immediately after the media stream connects.
       const voiceResponse = new twilio.twiml.VoiceResponse();
-      voiceResponse.say(
-        { language: "pt-BR" },
-        "Olá. Estamos conectando você ao assistente da LipePay. Aguarde alguns segundos.",
-      );
 
       if (config.voiceTransport === "media-stream") {
         const connect = voiceResponse.connect();
