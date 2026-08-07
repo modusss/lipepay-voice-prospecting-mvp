@@ -24,6 +24,7 @@ import {
   elevenLabsPreviewSchema,
   internalOutboundCallSchema,
   LeadContextStore,
+  openAIPreviewSchema,
   type InternalOutboundCallRequest,
   outboundCallSchema,
   type OutboundCallRequest,
@@ -373,6 +374,36 @@ export function createApp(dependencies: Dependencies) {
   );
 
   app.post(
+    "/api/dashboard/openai/preview",
+    requireLocalRequest,
+    requireDashboardMutation,
+    async (request, response, next) => {
+      try {
+        const input = openAIPreviewSchema.parse(request.body);
+        const preview = await realtime.generateVoicePreview(input);
+        response
+          .set({
+            "Cache-Control": "no-store",
+            "Content-Type": preview.contentType,
+          })
+          .send(Buffer.from(preview.audio));
+      } catch (error) {
+        if (error instanceof ZodError) {
+          next(error);
+          return;
+        }
+        next(
+          new VoiceProviderUnavailableError(
+            error instanceof Error
+              ? error.message
+              : "Não foi possível gerar a amostra da voz OpenAI.",
+          ),
+        );
+      }
+    },
+  );
+
+  app.post(
     "/api/dashboard/elevenlabs/preview",
     requireLocalRequest,
     requireDashboardMutation,
@@ -404,6 +435,8 @@ export function createApp(dependencies: Dependencies) {
           stability: input.stability,
           speed: input.speed,
           similarityBoost: input.similarityBoost,
+          style: input.style,
+          format: input.format,
         });
         response
           .set({

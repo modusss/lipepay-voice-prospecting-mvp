@@ -74,11 +74,13 @@ export const elevenLabsPreviewSchema = z
       .regex(/^[A-Za-z0-9_-]{16,128}$/)
       .optional(),
     voiceName: z.string().trim().min(1).max(120),
-    text: z.string().trim().min(1).max(300),
+    text: z.string().trim().min(1).max(1_200),
     modelId: z.string().trim().min(1).max(120),
     stability: z.number().min(0).max(1),
     speed: z.number().min(0.7).max(1.2),
     similarityBoost: z.number().min(0).max(1),
+    style: z.number().min(0).max(1),
+    format: z.enum(["mp3", "opus"]).default("mp3"),
   })
   .superRefine((preview, context) => {
     if (
@@ -92,6 +94,13 @@ export const elevenLabsPreviewSchema = z
       });
     }
   });
+
+export const openAIPreviewSchema = z.object({
+  voice: realtimeVoiceSchema,
+  text: z.string().trim().min(1).max(1_200),
+  speed: z.number().min(0.25).max(4),
+  format: z.enum(["mp3", "opus"]).default("mp3"),
+});
 
 export const callSettingsSchema = z.object({
   provider: z.enum(["openai", "elevenlabs"]).default("openai"),

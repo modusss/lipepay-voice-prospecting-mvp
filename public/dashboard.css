@@ -620,14 +620,63 @@ textarea:disabled {
   padding-top: 18px;
 }
 
-.voice-preview-control {
-  grid-template-rows: auto 40px auto;
+.voice-test-control {
+  margin-top: 12px;
 }
 
-.voice-preview-control .secondary-button {
-  min-height: 40px;
-  padding: 0 12px;
+.voice-test-control textarea {
+  min-height: 96px;
+  padding: 12px;
+  border-color: #cbd6df;
+  border-radius: 8px;
+  background: #fff;
   font-size: 12px;
+  line-height: 1.45;
+}
+
+.voice-test-control audio {
+  width: 100%;
+  height: 40px;
+}
+
+.voice-preview-format {
+  width: min(100%, 360px);
+}
+
+.voice-preview-format label {
+  margin: 0 0 6px;
+  color: #40526a;
+  font-size: 11px;
+  font-weight: 760;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.voice-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.voice-preview-actions .secondary-button {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.voice-preview-actions .download-button {
+  color: var(--green-dark);
+  border-color: #b8dcd1;
+  background: var(--green-soft);
+}
+
+.voice-preview-actions .secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .first-message-control {

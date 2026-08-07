@@ -2,6 +2,8 @@ import OpenAI from "openai";
 import WebSocket from "ws";
 import type {
   AcceptRealtimeCallInput,
+  GenerateOpenAIVoicePreviewInput,
+  GeneratedVoicePreview,
   RealtimeGateway,
 } from "../contracts.js";
 
@@ -11,11 +13,16 @@ export class OpenAIRealtimeGateway implements RealtimeGateway {
   readonly #sockets = new Map<string, WebSocket>();
   readonly #pendingGreetings = new Set<string>();
 
-  constructor(apiKey: string, webhookSecret: string) {
+  constructor(
+    apiKey: string,
+    webhookSecret: string,
+    fetchImplementation: typeof fetch = globalThis.fetch,
+  ) {
     this.#apiKey = apiKey;
     this.#client = new OpenAI({
       apiKey,
       webhookSecret,
+      fetch: fetchImplementation,
     });
   }
 
@@ -86,6 +93,29 @@ export class OpenAIRealtimeGateway implements RealtimeGateway {
         },
       },
     });
+  }
+
+  async generateVoicePreview(
+    input: GenerateOpenAIVoicePreviewInput,
+  ): Promise<GeneratedVoicePreview> {
+    const response = await this.#client.audio.speech.create({
+      model: "gpt-4o-mini-tts",
+      voice: input.voice,
+      input: input.text,
+      response_format: input.format,
+      speed: input.speed,
+    });
+    const audio = new Uint8Array(await response.arrayBuffer());
+    if (audio.byteLength === 0) {
+      throw new Error("OpenAI retornou uma amostra de voz vazia.");
+    }
+    return {
+      audio,
+      contentType:
+        input.format === "opus"
+          ? "audio/ogg; codecs=opus"
+          : "audio/mpeg",
+    };
   }
 
   startGreeting(callId: string, instructions: string): void {

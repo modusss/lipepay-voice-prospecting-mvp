@@ -54,6 +54,8 @@ export type ImportElevenLabsVoiceInput = {
   name: string;
 };
 
+export type VoicePreviewFormat = "mp3" | "opus";
+
 export type GenerateElevenLabsPreviewInput = {
   voiceId: string;
   text: string;
@@ -61,6 +63,8 @@ export type GenerateElevenLabsPreviewInput = {
   stability: number;
   speed: number;
   similarityBoost: number;
+  style: number;
+  format: VoicePreviewFormat;
 };
 
 export type GeneratedElevenLabsPreview = {
@@ -102,6 +106,18 @@ export type AcceptRealtimeCallInput = {
   settings?: CallSettings;
 };
 
+export type GenerateOpenAIVoicePreviewInput = {
+  voice: string;
+  text: string;
+  speed: number;
+  format: VoicePreviewFormat;
+};
+
+export type GeneratedVoicePreview = {
+  audio: Uint8Array;
+  contentType: string;
+};
+
 export interface RealtimeGateway {
   unwrapWebhook(
     rawBody: string,
@@ -111,6 +127,9 @@ export interface RealtimeGateway {
     callId: string,
     input: AcceptRealtimeCallInput,
   ): Promise<void>;
+  generateVoicePreview(
+    input: GenerateOpenAIVoicePreviewInput,
+  ): Promise<GeneratedVoicePreview>;
   startGreeting(callId: string, instructions: string): void;
 }
 

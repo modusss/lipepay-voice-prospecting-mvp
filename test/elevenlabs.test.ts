@@ -286,6 +286,8 @@ describe("ElevenLabsApiGateway", () => {
       stability: 0.3,
       similarityBoost: 0.8,
       speed: 1.1,
+      style: 0.4,
+      format: "mp3",
     });
 
     expect(result.contentType).toBe("audio/mpeg");
@@ -304,10 +306,41 @@ describe("ElevenLabsApiGateway", () => {
       voice_settings: {
         stability: 0.3,
         similarity_boost: 0.8,
+        style: 0.4,
         speed: 1.1,
         use_speaker_boost: true,
       },
     });
+  });
+
+  it("gera OGG/Opus compatível com áudio do WhatsApp", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Uint8Array([79, 103, 103, 83]), { status: 200 }),
+    );
+    const gateway = new ElevenLabsApiGateway(
+      "elevenlabs-api-key-for-tests",
+      "agent_test123",
+      fetchMock as typeof fetch,
+    );
+
+    const result = await gateway.generateVoicePreview({
+      voiceId: "voice_brasil",
+      text: "Áudio para WhatsApp.",
+      modelId: "eleven_flash_v2_5",
+      stability: 0.5,
+      similarityBoost: 0.8,
+      speed: 1,
+      style: 0,
+      format: "opus",
+    });
+
+    expect(result.contentType).toBe("audio/ogg; codecs=opus");
+    const [url, request] = fetchMock.mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toContain("output_format=opus_48000_64");
+    expect(request.headers).toMatchObject({ Accept: "audio/ogg" });
   });
 
   it("não aceita resposta sem TwiML", async () => {

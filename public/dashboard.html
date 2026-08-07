@@ -10,10 +10,10 @@
     <title>LipePay Voice — Dashboard de ligações</title>
     <link
       rel="stylesheet"
-      href="/dashboard-assets/dashboard.css?v=20260730-1"
+      href="/dashboard-assets/dashboard.css?v=20260805-5"
     />
     <script
-      src="/dashboard-assets/dashboard.js?v=20260730-1"
+      src="/dashboard-assets/dashboard.js?v=20260805-5"
       defer
     ></script>
   </head>
@@ -188,6 +188,57 @@
                   </label>
                 </div>
 
+                <div class="setting-control voice-test-control">
+                  <span>
+                    Testar voz e baixar áudio
+                    <output id="voice-preview-count">0 / 1.200</output>
+                  </span>
+                  <label class="sr-only" for="voice-preview-text">
+                    Mensagem personalizada para testar a voz
+                  </label>
+                  <textarea
+                    id="voice-preview-text"
+                    maxlength="1200"
+                    placeholder="Escreva a mensagem que deseja ouvir com a voz selecionada."
+                    spellcheck="true"
+                  ></textarea>
+                  <div class="voice-preview-format">
+                    <label for="voice-preview-format">Formato do arquivo</label>
+                    <select id="voice-preview-format">
+                      <option value="mp3">MP3 — compatibilidade universal</option>
+                      <option value="opus">WhatsApp — OGG/Opus</option>
+                    </select>
+                  </div>
+                  <div class="voice-preview-actions">
+                    <button
+                      class="secondary-button compact"
+                      id="preview-voice"
+                      type="button"
+                      disabled
+                    >
+                      ▶ Gerar e ouvir
+                    </button>
+                    <a
+                      class="secondary-button compact download-button"
+                      id="download-voice-preview"
+                      download="teste-de-voz-lipepay.mp3"
+                      hidden
+                    >
+                      ↓ Baixar áudio
+                    </a>
+                  </div>
+                  <audio
+                    id="voice-preview-audio"
+                    controls
+                    preload="none"
+                    hidden
+                  ></audio>
+                  <small id="voice-preview-help">
+                    O áudio usa o provedor, a voz e a velocidade selecionados.
+                    A geração consome créditos de TTS.
+                  </small>
+                </div>
+
                 <div class="provider-notice" id="elevenlabs-notice" hidden>
                   <strong>Ajustes por chamada do ElevenLabs Agent</strong>
                   <p>
@@ -218,7 +269,7 @@
                     </button>
                   </div>
 
-                  <div class="settings-grid settings-grid-three">
+                  <div class="settings-grid provider-grid">
                     <label class="setting-control" for="elevenlabs-voice">
                       <span>Voz brasileira</span>
                       <select id="elevenlabs-voice" disabled>
@@ -230,22 +281,6 @@
                         iniciar.
                       </small>
                     </label>
-
-                    <div class="setting-control voice-preview-control">
-                      <span>Amostra da voz</span>
-                      <button
-                        class="secondary-button compact"
-                        id="preview-elevenlabs-voice"
-                        type="button"
-                        disabled
-                      >
-                        ▶ Ouvir amostra
-                      </button>
-                      <small>
-                        Gera uma frase curta com estabilidade, similaridade e
-                        velocidade atuais. Consome créditos de TTS.
-                      </small>
-                    </div>
 
                     <label class="setting-control" for="elevenlabs-llm">
                       <span>Modelo do Agent</span>
@@ -306,7 +341,7 @@
                     </label>
                   </div>
 
-                  <div class="settings-grid settings-grid-three">
+                  <div class="settings-grid">
                     <label class="setting-control" for="elevenlabs-stability">
                       <span>
                         Estabilidade
@@ -360,9 +395,27 @@
                         Ajuste de 0,70× a 1,20× para clareza e ritmo.
                       </small>
                     </label>
+
+                    <label class="setting-control" for="elevenlabs-style">
+                      <span>
+                        Style da amostra
+                        <output id="elevenlabs-style-output">0,00</output>
+                      </span>
+                      <input
+                        id="elevenlabs-style"
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value="0"
+                      />
+                      <small>
+                        Amplifica a expressividade somente no áudio de teste;
+                        o Agent não aceita Style por chamada.
+                      </small>
+                    </label>
                   </div>
 
-                  <audio id="elevenlabs-preview-audio" preload="none"></audio>
                 </div>
 
                 <div class="settings-grid">

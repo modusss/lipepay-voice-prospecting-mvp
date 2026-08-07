@@ -238,13 +238,15 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
   async generateVoicePreview(
     input: GenerateElevenLabsPreviewInput,
   ): Promise<GeneratedElevenLabsPreview> {
+    const outputFormat =
+      input.format === "opus" ? "opus_48000_64" : "mp3_44100_128";
     const pathname =
       `/v1/text-to-speech/${encodeURIComponent(input.voiceId)}/stream` +
-      "?output_format=mp3_44100_128";
+      `?output_format=${outputFormat}`;
     const response = await this.#fetch(`${API_BASE_URL}${pathname}`, {
       method: "POST",
       headers: {
-        Accept: "audio/mpeg",
+        Accept: input.format === "opus" ? "audio/ogg" : "audio/mpeg",
         "Content-Type": "application/json",
         "xi-api-key": this.#apiKey,
       },
@@ -255,6 +257,7 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
         voice_settings: {
           stability: input.stability,
           similarity_boost: input.similarityBoost,
+          style: input.style,
           speed: input.speed,
           use_speaker_boost: true,
         },
@@ -281,7 +284,10 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
 
     return {
       audio,
-      contentType: response.headers.get("content-type") ?? "audio/mpeg",
+      contentType:
+        input.format === "opus"
+          ? "audio/ogg; codecs=opus"
+          : "audio/mpeg",
     };
   }
 

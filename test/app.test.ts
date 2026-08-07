@@ -64,6 +64,10 @@ function createRealtimeMock(
   return {
     unwrapWebhook: vi.fn().mockResolvedValue(event),
     acceptCall: vi.fn().mockResolvedValue(undefined),
+    generateVoicePreview: vi.fn().mockResolvedValue({
+      audio: new Uint8Array([73, 68, 51]),
+      contentType: "audio/mpeg",
+    }),
     startGreeting: vi.fn(),
   };
 }
@@ -201,7 +205,16 @@ describe("voice prospecting app", () => {
 
     expect(dashboardResponse.status).toBe(200);
     expect(dashboardResponse.text).toContain(
-      "/dashboard-assets/dashboard.js?v=20260730-1",
+      "/dashboard-assets/dashboard.js?v=20260805-5",
+    );
+    expect(dashboardResponse.text).toContain(
+      'id="voice-preview-text"',
+    );
+    expect(dashboardResponse.text).toContain(
+      'id="download-voice-preview"',
+    );
+    expect(dashboardResponse.text).toContain(
+      '<option value="opus">WhatsApp — OGG/Opus</option>',
     );
     expect(scriptResponse.status).toBe(200);
     expect(scriptResponse.headers["cache-control"]).toContain("no-store");
@@ -507,7 +520,35 @@ describe("voice prospecting app", () => {
     );
   });
 
-  it("gera a amostra com os ajustes atuais antes de reproduzir", async () => {
+  it("aceita amostra OpenAI com até 1.200 caracteres", async () => {
+    const realtime = createRealtimeMock();
+    const text = "a".repeat(1_200);
+    const app = createApp({
+      config: createConfig(),
+      telephony: createTelephonyMock(),
+      realtime,
+    });
+
+    const response = await request(app)
+      .post("/api/dashboard/openai/preview")
+      .set("X-LipePay-Dashboard", "local")
+      .send({
+        voice: "marin",
+        text,
+        speed: 1.1,
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.type).toBe("audio/mpeg");
+    expect(realtime.generateVoicePreview).toHaveBeenCalledWith({
+      voice: "marin",
+      text,
+      speed: 1.1,
+      format: "mp3",
+    });
+  });
+
+  it("aceita amostra ElevenLabs com até 1.200 caracteres", async () => {
     const config = createConfig({
       elevenLabs: {
         apiKey: "elevenlabs-api-key-for-tests",
@@ -515,6 +556,7 @@ describe("voice prospecting app", () => {
       },
     });
     const elevenLabs = createElevenLabsMock();
+    const text = "a".repeat(1_200);
     const app = createApp({
       config,
       telephony: createTelephonyMock(),
@@ -530,11 +572,12 @@ describe("voice prospecting app", () => {
         voiceSource: "library",
         voiceOwnerId: "owner_brazilian_voice_123456",
         voiceName: "Voz Brasileira Feminina",
-        text: "Olá! Esta é uma amostra.",
+        text,
         modelId: "eleven_flash_v2_5",
         stability: 0.3,
         similarityBoost: 0.8,
         speed: 1.1,
+        style: 0.4,
       });
 
     expect(response.status).toBe(200);
@@ -549,11 +592,13 @@ describe("voice prospecting app", () => {
     });
     expect(elevenLabs.generateVoicePreview).toHaveBeenCalledWith({
       voiceId: "voice_imported",
-      text: "Olá! Esta é uma amostra.",
+      text,
       modelId: "eleven_flash_v2_5",
       stability: 0.3,
       similarityBoost: 0.8,
       speed: 1.1,
+      style: 0.4,
+      format: "mp3",
     });
   });
 

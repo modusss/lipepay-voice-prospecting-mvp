@@ -45,12 +45,19 @@ const elements = {
   elevenLabsSpeedOutput: document.querySelector(
     "#elevenlabs-speed-output",
   ),
-  previewElevenLabsVoice: document.querySelector(
-    "#preview-elevenlabs-voice",
+  elevenLabsStyle: document.querySelector("#elevenlabs-style"),
+  elevenLabsStyleOutput: document.querySelector(
+    "#elevenlabs-style-output",
   ),
-  elevenLabsPreviewAudio: document.querySelector(
-    "#elevenlabs-preview-audio",
+  previewVoice: document.querySelector("#preview-voice"),
+  voicePreviewText: document.querySelector("#voice-preview-text"),
+  voicePreviewCount: document.querySelector("#voice-preview-count"),
+  voicePreviewFormat: document.querySelector("#voice-preview-format"),
+  voicePreviewHelp: document.querySelector("#voice-preview-help"),
+  downloadVoicePreview: document.querySelector(
+    "#download-voice-preview",
   ),
+  voicePreviewAudio: document.querySelector("#voice-preview-audio"),
   openAISettings: document.querySelectorAll("[data-openai-settings]"),
   voiceSetting: document.querySelector("#voice-setting"),
   modelSetting: document.querySelector("#model-setting"),
@@ -85,8 +92,9 @@ const state = {
   submitting: false,
   elevenLabsOptions: null,
   loadingElevenLabsOptions: false,
-  generatingElevenLabsPreview: false,
-  elevenLabsPreviewObjectUrl: null,
+  generatingVoicePreview: false,
+  voicePreviewObjectUrl: null,
+  voicePreviewRevision: 0,
 };
 
 const presets = {
@@ -200,6 +208,7 @@ function hydrateCallSettings(defaults) {
   elements.elevenLabsSpeed.value = String(
     defaults.elevenlabs?.speed ?? 1,
   );
+  elements.elevenLabsStyle.value = "0";
   elements.elevenLabsFirstMessage.value = "";
   elements.elevenLabsKeywords.value = "";
   elements.elevenLabsSoftTimeout.value = "";
@@ -246,6 +255,17 @@ function updateSettingsDisplay() {
     formatDecimal(elements.elevenLabsSimilarity.value);
   elements.elevenLabsSpeedOutput.textContent =
     `${formatDecimal(elements.elevenLabsSpeed.value)}×`;
+  elements.elevenLabsStyleOutput.textContent =
+    formatDecimal(elements.elevenLabsStyle.value);
+  const formatDescription =
+    elements.voicePreviewFormat.value === "opus"
+      ? " O download será OGG/Opus, compatível com áudio do WhatsApp."
+      : " O download será MP3.";
+  elements.voicePreviewHelp.textContent =
+    (isOpenAI
+      ? "A amostra usa a voz e a velocidade selecionadas na OpenAI."
+      : "A amostra usa a voz, estabilidade, similaridade, velocidade e Style selecionados na ElevenLabs.") +
+    ` A geração consome créditos de TTS.${formatDescription}`;
 }
 
 function collectCallSettings() {
@@ -373,7 +393,7 @@ function populateElevenLabsVoices(voices, defaultVoiceId) {
       new Option("Nenhuma voz disponível na conta", ""),
     );
     elements.elevenLabsVoice.disabled = true;
-    updateElevenLabsPreview();
+    updateVoicePreview();
     return;
   }
 
@@ -418,7 +438,7 @@ function populateElevenLabsVoices(voices, defaultVoiceId) {
     voices.some((voice) => voice.id === defaultVoiceId)
       ? defaultVoiceId
       : voices[0].id;
-  updateElevenLabsPreview();
+  updateVoicePreview();
 }
 
 function populateElevenLabsLlms(llms, defaultLlm) {
@@ -453,62 +473,56 @@ function applyElevenLabsDefaults(defaults) {
   updateSettingsDisplay();
 }
 
-async function toggleElevenLabsPreview() {
-  const audio = elements.elevenLabsPreviewAudio;
+async function toggleVoicePreview() {
+  const audio = elements.voicePreviewAudio;
   if (!audio.paused) {
     audio.pause();
     audio.currentTime = 0;
-    updateElevenLabsPreview();
+    updateVoicePreview();
     return;
   }
 
-  const voice = getSelectedElevenLabsVoice();
-  if (!voice || state.generatingElevenLabsPreview) return;
+  if (state.voicePreviewObjectUrl) {
+    await audio.play();
+    return;
+  }
 
-  state.generatingElevenLabsPreview = true;
-  elements.previewElevenLabsVoice.disabled = true;
-  elements.previewElevenLabsVoice.textContent = "Gerando amostra...";
+  const text = elements.voicePreviewText.value.trim();
+  const request = buildVoicePreviewRequest(text);
+  if (!request || state.generatingVoicePreview) return;
+  const previewRevision = state.voicePreviewRevision;
+
+  state.generatingVoicePreview = true;
+  elements.previewVoice.disabled = true;
+  elements.previewVoice.textContent = "Gerando áudio...";
   try {
-    const firstMessage = elements.elevenLabsFirstMessage.value.trim();
-    const response = await fetch(
-      "/api/dashboard/elevenlabs/preview",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-LipePay-Dashboard": "local",
-        },
-        body: JSON.stringify({
-          voiceId: voice.id,
-          voiceSource: voice.source,
-          ...(voice.publicOwnerId
-            ? { voiceOwnerId: voice.publicOwnerId }
-            : {}),
-          voiceName: voice.name,
-          text:
-            firstMessage ||
-            "Olá! Esta é uma amostra da voz selecionada para a sua ligação.",
-          modelId:
-            state.elevenLabsOptions?.defaults?.ttsModelId ||
-            "eleven_flash_v2_5",
-          stability: Number(elements.elevenLabsStability.value),
-          similarityBoost: Number(
-            elements.elevenLabsSimilarity.value,
-          ),
-          speed: Number(elements.elevenLabsSpeed.value),
-        }),
+    const response = await fetch(request.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-LipePay-Dashboard": "local",
       },
-    );
+      body: JSON.stringify(request.body),
+    });
     if (!response.ok) {
       const result = await response.json().catch(() => ({}));
       throw new Error(formatApiError(result));
     }
 
+    if (previewRevision !== state.voicePreviewRevision) {
+      return;
+    }
+
     const importedVoiceId = response.headers.get("X-LipePay-Voice-Id");
-    if (importedVoiceId && importedVoiceId !== voice.id) {
-      voice.id = importedVoiceId;
-      voice.source = "account";
-      delete voice.publicOwnerId;
+    const elevenLabsVoice = request.elevenLabsVoice;
+    if (
+      importedVoiceId &&
+      elevenLabsVoice &&
+      importedVoiceId !== elevenLabsVoice.id
+    ) {
+      elevenLabsVoice.id = importedVoiceId;
+      elevenLabsVoice.source = "account";
+      delete elevenLabsVoice.publicOwnerId;
       populateElevenLabsVoices(
         state.elevenLabsOptions.voices,
         importedVoiceId,
@@ -518,23 +532,64 @@ async function toggleElevenLabsPreview() {
       );
     }
 
-    if (state.elevenLabsPreviewObjectUrl) {
-      URL.revokeObjectURL(state.elevenLabsPreviewObjectUrl);
+    if (state.voicePreviewObjectUrl) {
+      URL.revokeObjectURL(state.voicePreviewObjectUrl);
     }
-    state.elevenLabsPreviewObjectUrl = URL.createObjectURL(
+    state.voicePreviewObjectUrl = URL.createObjectURL(
       await response.blob(),
     );
-    audio.src = state.elevenLabsPreviewObjectUrl;
+    audio.src = state.voicePreviewObjectUrl;
+    audio.hidden = false;
+    elements.downloadVoicePreview.href = state.voicePreviewObjectUrl;
+    elements.downloadVoicePreview.hidden = false;
     await audio.play();
-    elements.previewElevenLabsVoice.textContent = "■ Parar amostra";
   } catch (error) {
     showToast(getErrorMessage(error), true);
   } finally {
-    state.generatingElevenLabsPreview = false;
+    state.generatingVoicePreview = false;
     if (audio.paused) {
-      updateElevenLabsPreview();
+      updateVoicePreview();
     }
   }
+}
+
+function buildVoicePreviewRequest(text) {
+  if (!text) return null;
+  if (elements.providerSetting.value === "openai") {
+    return {
+      url: "/api/dashboard/openai/preview",
+      body: {
+        voice: elements.voiceSetting.value,
+        text,
+        speed: Number(elements.speedSetting.value),
+        format: elements.voicePreviewFormat.value,
+      },
+    };
+  }
+
+  const voice = getSelectedElevenLabsVoice();
+  if (!voice) return null;
+  return {
+    url: "/api/dashboard/elevenlabs/preview",
+    elevenLabsVoice: voice,
+    body: {
+      voiceId: voice.id,
+      voiceSource: voice.source,
+      ...(voice.publicOwnerId
+        ? { voiceOwnerId: voice.publicOwnerId }
+        : {}),
+      voiceName: voice.name,
+      text,
+      modelId:
+        state.elevenLabsOptions?.defaults?.ttsModelId ||
+        "eleven_flash_v2_5",
+      stability: Number(elements.elevenLabsStability.value),
+      similarityBoost: Number(elements.elevenLabsSimilarity.value),
+      speed: Number(elements.elevenLabsSpeed.value),
+      style: Number(elements.elevenLabsStyle.value),
+      format: elements.voicePreviewFormat.value,
+    },
+  };
 }
 
 function getSelectedElevenLabsVoice() {
@@ -543,12 +598,51 @@ function getSelectedElevenLabsVoice() {
   );
 }
 
-function updateElevenLabsPreview() {
-  const voice = getSelectedElevenLabsVoice();
-  elements.previewElevenLabsVoice.disabled =
-    !voice || state.generatingElevenLabsPreview;
-  if (state.generatingElevenLabsPreview) return;
-  elements.previewElevenLabsVoice.textContent = "▶ Ouvir amostra";
+function updateVoicePreview() {
+  const hasVoice = elements.providerSetting.value === "openai"
+    ? Boolean(elements.voiceSetting.value)
+    : Boolean(getSelectedElevenLabsVoice());
+  const hasText = elements.voicePreviewText.value.trim().length > 0;
+  elements.previewVoice.disabled =
+    !hasVoice || !hasText || state.generatingVoicePreview;
+  if (state.generatingVoicePreview) return;
+  elements.previewVoice.textContent =
+    !elements.voicePreviewAudio.paused
+      ? "■ Parar áudio"
+      : state.voicePreviewObjectUrl
+        ? "▶ Reproduzir áudio"
+        : "▶ Gerar e ouvir";
+}
+
+function resetVoicePreview() {
+  const audio = elements.voicePreviewAudio;
+  state.voicePreviewRevision += 1;
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+  audio.hidden = true;
+  elements.downloadVoicePreview.hidden = true;
+  elements.downloadVoicePreview.removeAttribute("href");
+  if (state.voicePreviewObjectUrl) {
+    URL.revokeObjectURL(state.voicePreviewObjectUrl);
+    state.voicePreviewObjectUrl = null;
+  }
+  updateVoicePreview();
+}
+
+function updateVoicePreviewText() {
+  elements.voicePreviewCount.textContent =
+    `${elements.voicePreviewText.value.length.toLocaleString("pt-BR")} / 1.200`;
+  resetVoicePreview();
+}
+
+function updateVoicePreviewFormat() {
+  elements.downloadVoicePreview.download =
+    elements.voicePreviewFormat.value === "opus"
+      ? "teste-de-voz-lipepay-whatsapp.ogg"
+      : "teste-de-voz-lipepay.mp3";
+  updateSettingsDisplay();
+  resetVoicePreview();
 }
 
 function renderElevenLabsOptionsStatus(voices) {
@@ -853,6 +947,7 @@ elements.restorePrompt.addEventListener("click", restoreDefaultPrompt);
 elements.restoreSettings.addEventListener("click", () => {
   if (state.config) {
     hydrateCallSettings(state.config.callDefaults);
+    resetVoicePreview();
     showToast("Configurações restauradas para os padrões do servidor.");
   }
 });
@@ -873,6 +968,7 @@ elements.promptPreset.addEventListener("change", () => {
 });
 elements.providerSetting.addEventListener("change", () => {
   updateSettingsDisplay();
+  resetVoicePreview();
   if (elements.providerSetting.value === "elevenlabs") {
     loadElevenLabsOptions();
   }
@@ -882,30 +978,63 @@ elements.refreshElevenLabs.addEventListener("click", () =>
 );
 elements.elevenLabsVoice.addEventListener(
   "change",
-  updateElevenLabsPreview,
+  resetVoicePreview,
 );
-elements.previewElevenLabsVoice.addEventListener(
+elements.voiceSetting.addEventListener("change", resetVoicePreview);
+elements.voicePreviewText.addEventListener(
+  "input",
+  updateVoicePreviewText,
+);
+elements.voicePreviewFormat.addEventListener(
+  "change",
+  updateVoicePreviewFormat,
+);
+elements.previewVoice.addEventListener(
   "click",
-  toggleElevenLabsPreview,
+  toggleVoicePreview,
 );
-elements.elevenLabsPreviewAudio.addEventListener(
+elements.voicePreviewAudio.addEventListener(
+  "play",
+  updateVoicePreview,
+);
+elements.voicePreviewAudio.addEventListener(
+  "pause",
+  updateVoicePreview,
+);
+elements.voicePreviewAudio.addEventListener(
   "ended",
-  updateElevenLabsPreview,
+  updateVoicePreview,
 );
 elements.elevenLabsStability.addEventListener(
   "input",
-  updateSettingsDisplay,
+  () => {
+    updateSettingsDisplay();
+    resetVoicePreview();
+  },
 );
 elements.elevenLabsSimilarity.addEventListener(
   "input",
-  updateSettingsDisplay,
+  () => {
+    updateSettingsDisplay();
+    resetVoicePreview();
+  },
 );
 elements.elevenLabsSpeed.addEventListener(
   "input",
-  updateSettingsDisplay,
+  () => {
+    updateSettingsDisplay();
+    resetVoicePreview();
+  },
 );
+elements.elevenLabsStyle.addEventListener("input", () => {
+  updateSettingsDisplay();
+  resetVoicePreview();
+});
 elements.vadModeSetting.addEventListener("change", updateSettingsDisplay);
-elements.speedSetting.addEventListener("input", updateSettingsDisplay);
+elements.speedSetting.addEventListener("input", () => {
+  updateSettingsDisplay();
+  resetVoicePreview();
+});
 elements.vadThresholdSetting.addEventListener(
   "input",
   updateSettingsDisplay,
