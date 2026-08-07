@@ -41,7 +41,7 @@ const elevenLabsSettingsSchema = z.object({
   voiceName: z.string().trim().min(1).max(120).optional(),
   llm: z.string().trim().min(1).max(120).optional(),
   stability: z.number().min(0).max(1),
-  speed: z.number().min(0.7).max(1.2),
+  speed: z.number().min(0.7).max(2),
   similarityBoost: z.number().min(0).max(1),
   firstMessage: z.string().trim().min(10).max(500).optional(),
   keywords: z
@@ -77,7 +77,7 @@ export const elevenLabsPreviewSchema = z
     text: z.string().trim().min(1).max(1_200),
     modelId: z.string().trim().min(1).max(120),
     stability: z.number().min(0).max(1),
-    speed: z.number().min(0.7).max(1.2),
+    speed: z.number().min(0.7).max(2),
     similarityBoost: z.number().min(0).max(1),
     style: z.number().min(0).max(1),
     format: z.enum(["mp3", "opus"]).default("mp3"),

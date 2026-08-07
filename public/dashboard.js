@@ -271,7 +271,7 @@ function updateSettingsDisplay() {
         : "Sem Audio Tags, a prévia usa o modelo do Agent (em geral Flash): estabilidade, similaridade, velocidade, Style e speaker boost vão no payload.") +
     (isOpenAI
       ? ""
-      : " Na ligação, o Agent aceita só voz, estabilidade, similaridade e velocidade (0,70–1,20×); Style não tem override por chamada.") +
+      : " Na ligação, o Agent aceita só voz, estabilidade, similaridade e velocidade (até 1,20×); Style não tem override por chamada. A prévia Flash aceita velocidade até 2,00×.") +
     ` A geração consome créditos de TTS.${formatDescription}`;
 }
 

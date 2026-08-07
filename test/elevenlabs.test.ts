@@ -84,6 +84,43 @@ describe("ElevenLabsApiGateway", () => {
     });
   });
 
+  it("limita a velocidade do Agent a 1,2× mesmo com seleção até 2×", async () => {
+    const twiml =
+      '<?xml version="1.0"?><Response><Connect><Stream url="wss://api.elevenlabs.io/stream"/></Connect></Response>';
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(twiml), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const gateway = new ElevenLabsApiGateway(
+      "elevenlabs-api-key-for-tests",
+      "agent_test123",
+      fetchMock as typeof fetch,
+    );
+
+    await gateway.registerTwilioCall({
+      from: "+557130000000",
+      to: "+5571999999999",
+      instructions:
+        "Você é uma assistente virtual que fala português de forma cordial.",
+      firstMessage: "Olá. Você pode falar por um minuto?",
+      settings: {
+        speed: 2,
+        stability: 0.5,
+        similarityBoost: 0.8,
+      },
+    });
+
+    const body = JSON.parse(
+      String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body),
+    );
+    expect(
+      body.conversation_initiation_client_data.conversation_config_override
+        .tts.speed,
+    ).toBe(1.2);
+  });
+
   it("carrega vozes, modelos e padrões do Agent sem expor a chave", async () => {
     const fetchMock = vi
       .fn()

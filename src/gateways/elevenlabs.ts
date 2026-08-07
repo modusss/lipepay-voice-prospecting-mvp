@@ -82,7 +82,11 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
                       : { stability: input.settings.stability }),
                     ...(input.settings.speed === undefined
                       ? {}
-                      : { speed: input.settings.speed }),
+                      : {
+                          // Essential: Agents Platform accepts only 0.7–1.2;
+                          // dashboard may select up to 2× for TTS preview.
+                          speed: clampAgentSpeed(input.settings.speed),
+                        }),
                     ...(input.settings.similarityBoost === undefined
                       ? {}
                       : {
@@ -630,6 +634,11 @@ function numberOrDefault(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value)
     ? value
     : fallback;
+}
+
+/** Agents Platform TTS override range (docs): 0.7–1.2. */
+function clampAgentSpeed(speed: number): number {
+  return Math.min(1.2, Math.max(0.7, speed));
 }
 
 function formatModelName(value: string): string {
