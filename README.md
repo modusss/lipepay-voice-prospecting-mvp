@@ -176,8 +176,10 @@ O dashboard permite:
   personalizada, gerar e reproduzir a amostra e baixar o áudio em MP3 ou
   OGG/Opus compatível com áudio do WhatsApp;
   no ElevenLabs, somente a voz escolhida da biblioteca é adicionada à conta,
-  e a prévia usa Flash v2.5 quando o modelo configurado no Agent não suporta
-  português;
+  e a prévia usa Flash v2.5 quando o modelo do Agent não cobre português;
+  se o texto tiver Audio Tags (`[pause]`, `[softly]`, `[amigável]`…), a
+  prévia sobe automaticamente para `eleven_v3` (único modelo que as
+  interpreta; nos demais a ElevenLabs lê os colchetes em voz alta);
 - ajustar o Style da amostra ElevenLabs de 0 a 1; esse parâmetro pertence ao
   TTS de teste e não é enviado à ligação porque o Agent não o aceita como
   override por chamada;

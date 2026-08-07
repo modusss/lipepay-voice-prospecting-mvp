@@ -238,6 +238,10 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
   async generateVoicePreview(
     input: GenerateElevenLabsPreviewInput,
   ): Promise<GeneratedElevenLabsPreview> {
+    // Essential: bracket cues like [pause]/[softly] are Audio Tags and only
+    // work on eleven_v3. Flash/Turbo read them as spoken words.
+    const text = normalizeElevenLabsAudioTags(input.text);
+    const modelId = resolvePreviewModelId(input.modelId, text);
     const outputFormat =
       input.format === "opus" ? "opus_48000_64" : "mp3_44100_128";
     const pathname =
@@ -251,8 +255,8 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
         "xi-api-key": this.#apiKey,
       },
       body: JSON.stringify({
-        text: input.text,
-        model_id: input.modelId,
+        text,
+        model_id: modelId,
         language_code: "pt",
         voice_settings: {
           stability: input.stability,
@@ -519,6 +523,78 @@ function selectPortugueseTtsModel(value: unknown): string {
     return value;
   }
   return "eleven_flash_v2_5";
+}
+
+/**
+ * Maps Portuguese/common aliases to Eleven v3 Audio Tags (English cues).
+ * Unknown tags are left intact so the model can still interpret them.
+ * @example
+ * normalizeElevenLabsAudioTags("[amigável] Olá [pause]")
+ * // → "[happily] Olá [pause]"
+ */
+export function normalizeElevenLabsAudioTags(text: string): string {
+  return text.replace(/\[([^\]]+)\]/g, (match, rawTag: string) => {
+    const key = normalizeAudioTagKey(rawTag);
+    const mapped = AUDIO_TAG_ALIASES[key];
+    return mapped === undefined ? match : `[${mapped}]`;
+  });
+}
+
+/**
+ * Essential: Audio Tags require eleven_v3. Other models speak the brackets.
+ */
+export function resolvePreviewModelId(
+  requestedModelId: string,
+  text: string,
+): string {
+  if (/\[[^\]]+\]/.test(text)) {
+    return "eleven_v3";
+  }
+  return requestedModelId;
+}
+
+const AUDIO_TAG_ALIASES: Record<string, string> = {
+  amigavel: "happily",
+  amigavelmente: "happily",
+  friendly: "happily",
+  happy: "happily",
+  happily: "happily",
+  suave: "softly",
+  suavemente: "softly",
+  softly: "softly",
+  soft: "softly",
+  sussurro: "whispers",
+  sussurrando: "whispers",
+  whispers: "whispers",
+  whisper: "whispers",
+  pausa: "pause",
+  pause: "pause",
+  "pausa curta": "short pause",
+  "short pause": "short pause",
+  "pausa longa": "long pause",
+  "long pause": "long pause",
+  animado: "excited",
+  animada: "excited",
+  excited: "excited",
+  triste: "sad",
+  sad: "sad",
+  raiva: "angry",
+  angry: "angry",
+  curioso: "curious",
+  curiosa: "curious",
+  curious: "curious",
+  sarcastico: "sarcastic",
+  sarcastica: "sarcastic",
+  sarcastic: "sarcastic",
+};
+
+function normalizeAudioTagKey(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
 }
 
 function numberOrDefault(value: unknown, fallback: number): number {

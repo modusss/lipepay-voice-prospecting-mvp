@@ -313,6 +313,39 @@ describe("ElevenLabsApiGateway", () => {
     });
   });
 
+  it("troca a prévia para eleven_v3 e normaliza Audio Tags em português", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(new Uint8Array([73, 68, 51]), {
+        status: 200,
+        headers: { "Content-Type": "audio/mpeg" },
+      }),
+    );
+    const gateway = new ElevenLabsApiGateway(
+      "elevenlabs-api-key-for-tests",
+      "agent_test123",
+      fetchMock as typeof fetch,
+    );
+
+    await gateway.generateVoicePreview({
+      voiceId: "voice_brasil",
+      text: "[amigável] Olá! [pause] Aqui é da Ótica. [suave] Combinado?",
+      modelId: "eleven_flash_v2_5",
+      stability: 0.5,
+      similarityBoost: 0.8,
+      speed: 1,
+      style: 0,
+      format: "mp3",
+    });
+
+    const body = JSON.parse(
+      String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body),
+    );
+    expect(body.model_id).toBe("eleven_v3");
+    expect(body.text).toBe(
+      "[happily] Olá! [pause] Aqui é da Ótica. [softly] Combinado?",
+    );
+  });
+
   it("gera OGG/Opus compatível com áudio do WhatsApp", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(new Uint8Array([79, 103, 103, 83]), { status: 200 }),

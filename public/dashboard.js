@@ -264,7 +264,7 @@ function updateSettingsDisplay() {
   elements.voicePreviewHelp.textContent =
     (isOpenAI
       ? "A amostra usa a voz e a velocidade selecionadas na OpenAI."
-      : "A amostra usa a voz, estabilidade, similaridade, velocidade e Style selecionados na ElevenLabs.") +
+      : "A amostra usa a voz, estabilidade, similaridade, velocidade e Style selecionados na ElevenLabs. Tags como [pause], [softly] ou [amigável] só funcionam no modelo Eleven v3 — a prévia troca para v3 automaticamente quando elas aparecem no texto.") +
     ` A geração consome créditos de TTS.${formatDescription}`;
 }
 
