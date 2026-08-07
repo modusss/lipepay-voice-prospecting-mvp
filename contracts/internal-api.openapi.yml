@@ -121,6 +121,77 @@ paths:
           description: Chamada aceita pelo gateway
         "409":
           description: Chave repetida com comando diferente
+  /internal/v1/voice_lab/openai/voices:
+    get:
+      summary: Lista vozes OpenAI Realtime para o Voice Lab
+      parameters:
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Signature"
+      responses:
+        "200":
+          description: Catálogo de vozes com rótulos em português
+        "401":
+          description: Assinatura HMAC inválida ou expirada
+  /internal/v1/voice_lab/elevenlabs/options:
+    get:
+      summary: Opções ElevenLabs (vozes, LLMs, defaults) para o Voice Lab
+      parameters:
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Signature"
+      responses:
+        "200":
+          description: Opções disponíveis no ElevenLabs
+        "401":
+          description: Assinatura HMAC inválida ou expirada
+        "503":
+          description: ElevenLabs não configurado no gateway
+  /internal/v1/voice_lab/openai/preview:
+    post:
+      summary: Gera amostra de áudio OpenAI (TTS preview)
+      parameters:
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Signature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [voice, text, speed]
+              properties:
+                voice:
+                  type: string
+                text:
+                  type: string
+                speed:
+                  type: number
+                format:
+                  type: string
+                  enum: [mp3, opus]
+      responses:
+        "200":
+          description: Bytes de áudio (Content-Type audio/*)
+        "401":
+          description: Assinatura HMAC inválida ou expirada
+  /internal/v1/voice_lab/elevenlabs/preview:
+    post:
+      summary: Gera amostra de áudio ElevenLabs (TTS preview)
+      parameters:
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Signature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Bytes de áudio (Content-Type audio/*)
+        "401":
+          description: Assinatura HMAC inválida ou expirada
+        "503":
+          description: ElevenLabs não configurado no gateway
 components:
   parameters:
     OperationId:
@@ -226,6 +297,12 @@ components:
           type: string
         settings:
           type: object
+          description: >
+            Configuração parcial da chamada. Pode incluir provider (openai|elevenlabs),
+            voice, model, maxCallDurationSeconds, outputSpeed, reasoningEffort,
+            noiseReduction, vad e elevenlabs (voiceId, llm, stability, speed,
+            similarityBoost, etc.). Campos omitidos usam defaults do gateway.
+          additionalProperties: true
     VoiceEvent:
       type: object
       additionalProperties: false

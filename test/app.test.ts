@@ -854,6 +854,141 @@ describe("voice prospecting app", () => {
     expect(response.status).toBe(401);
   });
 
+  it("lista vozes OpenAI do Voice Lab com HMAC válido", async () => {
+    const config = createConfig();
+    const app = createApp({
+      config,
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+    });
+    const rawBody = "";
+    const timestamp = new Date().toISOString();
+    const signature = gatewaySignature(
+      rawBody,
+      timestamp,
+      config.gatewaySharedSecret,
+    );
+
+    const response = await request(app)
+      .get("/internal/v1/voice_lab/openai/voices")
+      .set("X-LPvoz-Timestamp", timestamp)
+      .set("X-LPvoz-Signature", signature);
+
+    expect(response.status).toBe(200);
+    expect(response.body.ok).toBe(true);
+    expect(response.body.voices).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "marin",
+          label: expect.stringContaining("Marin"),
+        }),
+      ]),
+    );
+  });
+
+  it("rejeita catálogo de vozes do Voice Lab sem assinatura", async () => {
+    const app = createApp({
+      config: createConfig(),
+      telephony: createTelephonyMock(),
+      realtime: createRealtimeMock(),
+    });
+
+    const response = await request(app).get(
+      "/internal/v1/voice_lab/openai/voices",
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  it("gera preview OpenAI do Voice Lab com HMAC", async () => {
+    const config = createConfig();
+    const realtime = createRealtimeMock();
+    vi.mocked(realtime.generateVoicePreview).mockResolvedValue({
+      audio: Buffer.from("fake"),
+      contentType: "audio/mpeg",
+    });
+    const app = createApp({
+      config,
+      telephony: createTelephonyMock(),
+      realtime,
+    });
+    const payload = {
+      voice: "marin",
+      text: "Olá, este é um teste de voz da LipePay para ouvir.",
+      speed: 1,
+      format: "mp3",
+    };
+    const rawBody = JSON.stringify(payload);
+    const timestamp = new Date().toISOString();
+    const signature = gatewaySignature(
+      rawBody,
+      timestamp,
+      config.gatewaySharedSecret,
+    );
+
+    const response = await request(app)
+      .post("/internal/v1/voice_lab/openai/preview")
+      .set("Content-Type", "application/json")
+      .set("X-LPvoz-Timestamp", timestamp)
+      .set("X-LPvoz-Signature", signature)
+      .send(rawBody);
+
+    expect(response.status).toBe(200);
+    expect(response.type).toContain("audio/mpeg");
+    expect(realtime.generateVoicePreview).toHaveBeenCalledWith({
+      voice: "marin",
+      text: "Olá, este é um teste de voz da LipePay para ouvir.",
+      speed: 1,
+      format: "mp3",
+    });
+  });
+
+  it("aceita settings parciais na chamada interna assinada", async () => {
+    const config = createConfig();
+    const telephony = createTelephonyMock();
+    const leadStore = new LeadContextStore();
+    const app = createApp({
+      config,
+      telephony,
+      realtime: createRealtimeMock(),
+      leadStore,
+    });
+    const payload = {
+      operationId: "vop_aaaaaaaaaaaaaaaaaaaaaaaa",
+      attemptId: "cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+      to: "+5571999999999",
+      leadId: "cat_bbbbbbbbbbbbbbbbbbbbbbbb",
+      settings: {
+        provider: "openai",
+        voice: "cedar",
+      },
+    };
+    const rawBody = JSON.stringify(payload);
+    const timestamp = new Date().toISOString();
+    const signature = gatewaySignature(
+      rawBody,
+      timestamp,
+      config.gatewaySharedSecret,
+    );
+
+    const response = await request(app)
+      .post("/internal/v1/calls")
+      .set("Content-Type", "application/json")
+      .set("Idempotency-Key", "partial-settings-key-001")
+      .set("X-LPvoz-Timestamp", timestamp)
+      .set("X-LPvoz-Signature", signature)
+      .send(rawBody);
+
+    expect(response.status).toBe(202);
+    expect(telephony.createCall).toHaveBeenCalledTimes(1);
+    expect(leadStore.get("cat_bbbbbbbbbbbbbbbbbbbbbbbb")).toMatchObject({
+      settings: {
+        provider: "openai",
+        voice: "cedar",
+      },
+    });
+  });
+
   it("publica o status Twilio normalizado no plano de controle", async () => {
     const controlPlane = createControlPlaneMock();
     const app = createApp({

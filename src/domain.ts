@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const realtimeVoiceSchema = z.enum([
+export const OPENAI_REALTIME_VOICES = [
   "alloy",
   "ash",
   "ballad",
@@ -11,7 +11,9 @@ const realtimeVoiceSchema = z.enum([
   "verse",
   "marin",
   "cedar",
-]);
+] as const;
+
+const realtimeVoiceSchema = z.enum(OPENAI_REALTIME_VOICES);
 
 const serverVadSchema = z.object({
   type: z.literal("server_vad"),
@@ -40,9 +42,9 @@ const elevenLabsSettingsSchema = z.object({
     .optional(),
   voiceName: z.string().trim().min(1).max(120).optional(),
   llm: z.string().trim().min(1).max(120).optional(),
-  stability: z.number().min(0).max(1),
-  speed: z.number().min(0.7).max(2),
-  similarityBoost: z.number().min(0).max(1),
+  stability: z.number().min(0).max(1).optional().default(0.5),
+  speed: z.number().min(0.7).max(2).optional().default(1),
+  similarityBoost: z.number().min(0).max(1).optional().default(0.8),
   firstMessage: z.string().trim().min(10).max(500).optional(),
   keywords: z
     .array(z.string().trim().min(1).max(50))
@@ -104,23 +106,18 @@ export const openAIPreviewSchema = z.object({
 
 export const callSettingsSchema = z.object({
   provider: z.enum(["openai", "elevenlabs"]).default("openai"),
-  voice: realtimeVoiceSchema,
-  model: z.enum(["gpt-realtime-2.1", "gpt-realtime-2.1-mini"]),
-  maxCallDurationSeconds: z.number().int().min(30).max(900),
-  outputSpeed: z.number().min(0.25).max(1.5),
-  reasoningEffort: z.enum([
-    "auto",
-    "minimal",
-    "low",
-    "medium",
-    "high",
-  ]),
-  noiseReduction: z.enum(["off", "near_field", "far_field"]),
+  voice: realtimeVoiceSchema.optional(),
+  model: z.enum(["gpt-realtime-2.1", "gpt-realtime-2.1-mini"]).optional(),
+  maxCallDurationSeconds: z.number().int().min(30).max(900).optional(),
+  outputSpeed: z.number().min(0.25).max(1.5).optional(),
+  reasoningEffort: z
+    .enum(["auto", "minimal", "low", "medium", "high"])
+    .optional(),
+  noiseReduction: z.enum(["off", "near_field", "far_field"]).optional(),
   elevenlabs: elevenLabsSettingsSchema.optional(),
-  vad: z.discriminatedUnion("type", [
-    serverVadSchema,
-    semanticVadSchema,
-  ]),
+  vad: z
+    .discriminatedUnion("type", [serverVadSchema, semanticVadSchema])
+    .optional(),
 });
 
 export type CallSettings = z.infer<typeof callSettingsSchema>;

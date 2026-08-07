@@ -24,6 +24,7 @@ import {
   elevenLabsPreviewSchema,
   internalOutboundCallSchema,
   LeadContextStore,
+  OPENAI_REALTIME_VOICES,
   openAIPreviewSchema,
   type InternalOutboundCallRequest,
   outboundCallSchema,
@@ -548,6 +549,153 @@ export function createApp(dependencies: Dependencies) {
     },
   );
 
+  /**
+   * ESSENTIAL — Voice Lab catalog for Rails (HMAC).
+   * Mirrors dashboard OpenAI voice labels for Portuguese UX.
+   */
+  app.get(
+    "/internal/v1/voice_lab/openai/voices",
+    requireGatewaySignature(config.gatewaySharedSecret),
+    (_request, response) => {
+      response.set("Cache-Control", "no-store");
+      response.json({
+        ok: true,
+        voices: OPENAI_REALTIME_VOICES.map((id) => ({
+          id,
+          label: openAiRealtimeVoiceLabel(id),
+        })),
+      });
+    },
+  );
+
+  /**
+   * ESSENTIAL — ElevenLabs options for Rails Voice Lab (HMAC).
+   * Same payload as /api/dashboard/elevenlabs/options without local-only gate.
+   */
+  app.get(
+    "/internal/v1/voice_lab/elevenlabs/options",
+    requireGatewaySignature(config.gatewaySharedSecret),
+    async (_request, response) => {
+      response.set("Cache-Control", "no-store");
+      if (elevenLabs === undefined) {
+        response.status(503).json({
+          error: "ElevenLabs ainda não está configurado no servidor.",
+        });
+        return;
+      }
+
+      try {
+        response.json({
+          ok: true,
+          ...(await elevenLabs.getOptions()),
+        });
+      } catch (error) {
+        console.error("Falha ao carregar opções do ElevenLabs (voice lab).", {
+          message:
+            error instanceof Error ? error.message : "Erro desconhecido",
+        });
+        response.status(502).json({
+          error:
+            error instanceof Error
+              ? error.message
+              : "Não foi possível carregar as opções do ElevenLabs.",
+        });
+      }
+    },
+  );
+
+  /**
+   * ESSENTIAL — OpenAI TTS preview for Rails Voice Lab (HMAC).
+   */
+  app.post(
+    "/internal/v1/voice_lab/openai/preview",
+    requireGatewaySignature(config.gatewaySharedSecret),
+    async (request, response, next) => {
+      try {
+        const input = openAIPreviewSchema.parse(request.body);
+        const preview = await realtime.generateVoicePreview(input);
+        response
+          .set({
+            "Cache-Control": "no-store",
+            "Content-Type": preview.contentType,
+          })
+          .send(Buffer.from(preview.audio));
+      } catch (error) {
+        if (error instanceof ZodError) {
+          next(error);
+          return;
+        }
+        next(
+          new VoiceProviderUnavailableError(
+            error instanceof Error
+              ? error.message
+              : "Não foi possível gerar a amostra da voz OpenAI.",
+          ),
+        );
+      }
+    },
+  );
+
+  /**
+   * ESSENTIAL — ElevenLabs TTS preview for Rails Voice Lab (HMAC).
+   */
+  app.post(
+    "/internal/v1/voice_lab/elevenlabs/preview",
+    requireGatewaySignature(config.gatewaySharedSecret),
+    async (request, response, next) => {
+      try {
+        if (elevenLabs === undefined) {
+          throw new VoiceProviderUnavailableError(
+            "ElevenLabs ainda não está configurado no servidor.",
+          );
+        }
+
+        const input = elevenLabsPreviewSchema.parse(request.body);
+        let voiceId = input.voiceId;
+        if (
+          input.voiceSource === "library" &&
+          input.voiceOwnerId !== undefined
+        ) {
+          voiceId = await elevenLabs.importSharedVoice({
+            voiceId: input.voiceId,
+            publicOwnerId: input.voiceOwnerId,
+            name: input.voiceName,
+          });
+        }
+
+        const preview = await elevenLabs.generateVoicePreview({
+          voiceId,
+          text: input.text,
+          modelId: input.modelId,
+          stability: input.stability,
+          speed: input.speed,
+          similarityBoost: input.similarityBoost,
+          style: input.style,
+          format: input.format,
+        });
+        response
+          .set({
+            "Cache-Control": "no-store",
+            "Content-Type": preview.contentType,
+            "X-LipePay-Voice-Id": voiceId,
+          })
+          .send(Buffer.from(preview.audio));
+      } catch (error) {
+        if (error instanceof ZodError) {
+          next(error);
+          return;
+        }
+        next(
+          new VoiceProviderUnavailableError(
+            error instanceof Error
+              ? error.message
+              : "Não foi possível gerar a amostra da voz.",
+          ),
+        );
+      }
+    },
+  );
+
   app.post(
     "/api/calls",
     requireInternalToken(config.internalApiToken),
@@ -875,6 +1023,30 @@ function setDashboardSecurityHeaders(response: Response): void {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
   });
+}
+
+
+/**
+ * Portuguese labels for OpenAI realtime voices (dashboard parity).
+ * @param id - OpenAI realtime voice id
+ * @returns Label shown in Voice Lab / dashboard
+ */
+function openAiRealtimeVoiceLabel(
+  id: (typeof OPENAI_REALTIME_VOICES)[number],
+): string {
+  const labels: Record<(typeof OPENAI_REALTIME_VOICES)[number], string> = {
+    marin: "Marin — recomendada",
+    cedar: "Cedar — recomendada",
+    coral: "Coral",
+    sage: "Sage",
+    alloy: "Alloy",
+    ash: "Ash",
+    ballad: "Ballad",
+    echo: "Echo",
+    shimmer: "Shimmer",
+    verse: "Verse",
+  };
+  return labels[id];
 }
 
 function requireInternalToken(expectedToken: string) {
