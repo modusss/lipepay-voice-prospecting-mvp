@@ -1,9 +1,13 @@
-# LPvoz
+# LipePay Voice Gateway (MVP)
 
-Repositório canônico do LPvoz: plano de controle Rails durável e Voice Gateway
-Node.js/TypeScript para Twilio, OpenAI Realtime ou ElevenLabs. Para OpenAI, o
-transporte padrão usa Media Streams bidirecional; SIP TLS permanece disponível
-como alternativa.
+Voice Gateway Node.js/TypeScript para Twilio, OpenAI Realtime ou ElevenLabs.
+Para OpenAI, o transporte padrão usa Media Streams bidirecional; SIP TLS
+permanece disponível como alternativa.
+
+O plano de controle Rails (**LPvoz**) vive em repositório separado:
+[modusss/LPvoz](https://github.com/modusss/LPvoz) (checkout local típico:
+`~/Desktop/lpvoz`). Este repositório concentra o media plane e o contrato
+interno usado entre Rails e gateway.
 
 O objetivo atual é validar confirmação e recuperação de comparecimento usando
 somente números autorizados. Não use este MVP para campanhas ou pacientes reais
@@ -18,28 +22,11 @@ validação clínica.
 
 ## Componentes
 
-- [LPvoz Platform](apps/lpvoz/README.md): aplicação Rails que será o plano de
-  controle e a fonte oficial dos dados de negócio.
-- Voice Gateway: serviço Node.js/TypeScript atualmente localizado na raiz do
-  repositório e responsável pelo áudio em tempo real.
+- **LPvoz Platform** (repo separado): aplicação Rails — plano de controle e
+  fonte oficial dos dados de negócio.
+- **Voice Gateway** (este repo): áudio em tempo real na raiz (`src/`).
 - [Contrato interno](contracts/internal-api.openapi.yml): operações, comandos e
   eventos assinados entre LPÓticas, Rails e gateway.
-
-## Operações de produção
-
-O `Capfile` da raiz encaminha os comandos para a aplicação Rails. Execute
-diretamente a partir da pasta principal do repositório:
-
-```bash
-cap production env:edit
-cap production rails:c
-```
-
-Para editar o ambiente do Voice Gateway:
-
-```bash
-TARGET=gateway cap production env:edit
-```
 
 ## Fluxo
 
@@ -140,25 +127,23 @@ No painel do projeto OpenAI:
 
 ## Executar localmente
 
-O caminho recomendado prepara o banco e os assets, inicia o Rails na porta
-`3002` e o Voice Gateway na porta `3100`:
+Inicie só o Voice Gateway (porta `3100` por padrão):
 
 ```bash
 ./start.sh
 ```
 
-O comando mantém os dois serviços ativos e os encerra em conjunto com
-`Ctrl+C`. A aplicação fica disponível em <http://localhost:3002>.
-
-Para iniciar somente o gateway durante desenvolvimento:
-
-Terminal 1:
+Ou, em desenvolvimento com reload:
 
 ```bash
 npm run dev
 ```
 
-Terminal 2, usando ngrok como exemplo:
+Para o plano de controle Rails, use o repositório LPvoz separado (por exemplo
+`~/Desktop/lpvoz`) e aponte `CONTROL_PLANE_CALLBACK_URL` /
+`VOICE_GATEWAY_URL` entre os dois serviços.
+
+Com ngrok:
 
 ```bash
 ngrok http 3100
@@ -187,10 +172,15 @@ O dashboard permite:
 - no ElevenLabs, listar somente vozes nativas em português do Brasil,
   incluindo opções femininas e masculinas da biblioteca pública, agrupadas
   por gênero e origem;
-- gerar uma amostra curta com a estabilidade, similaridade e velocidade
-  atuais e adicionar à conta somente a voz da biblioteca escolhida; a
-  prévia usa Flash v2.5 quando o modelo configurado no Agent não suporta
+- com OpenAI Realtime ou ElevenLabs Agent selecionado, escrever uma mensagem
+  personalizada, gerar e reproduzir a amostra e baixar o áudio em MP3 ou
+  OGG/Opus compatível com áudio do WhatsApp;
+  no ElevenLabs, somente a voz escolhida da biblioteca é adicionada à conta,
+  e a prévia usa Flash v2.5 quando o modelo configurado no Agent não suporta
   português;
+- ajustar o Style da amostra ElevenLabs de 0 a 1; esse parâmetro pertence ao
+  TTS de teste e não é enviado à ligação porque o Agent não o aceita como
+  override por chamada;
 - ajustar por chamada voz, LLM, primeira mensagem, estabilidade,
   similaridade, velocidade, palavras importantes para reconhecimento e
   mensagem durante espera;

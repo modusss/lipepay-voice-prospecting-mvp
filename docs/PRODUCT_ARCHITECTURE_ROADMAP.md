@@ -348,7 +348,7 @@ um snapshot da versão publicada do agente.
 ```text
 /
 ├── apps/
-│   └── lpvoz/                    # LPvoz Platform em Ruby on Rails
+│   └── (removido)                # LPvoz Platform agora em repo separado (modusss/LPvoz)
 ├── services/
 │   └── voice_gateway/            # TypeScript atual
 ├── contracts/
@@ -1697,7 +1697,7 @@ Cada marco deve possuir:
 
 - o commit adicional da implementação experimental foi incorporado localmente
   ao repositório canônico LPVoz por fast-forward em 2 de agosto de 2026;
-- aplicação Rails 8 criada em `apps/lpvoz`;
+- aplicação Rails 8 do LPvoz extraída para repositório próprio (`modusss/LPvoz`);
 - nome do produto definido como **LPvoz**;
 - PostgreSQL, Hotwire, Tailwind e Solid Queue preparados;
 - ADR 0001 registrada para a separação entre plano de controle e plano de mídia;
