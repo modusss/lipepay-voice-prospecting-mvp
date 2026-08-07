@@ -303,6 +303,7 @@ describe("ElevenLabsApiGateway", () => {
       text: "Olá! Esta é uma amostra.",
       model_id: "eleven_flash_v2_5",
       language_code: "pt",
+      apply_text_normalization: "on",
       voice_settings: {
         stability: 0.3,
         similarity_boost: 0.8,
@@ -333,7 +334,7 @@ describe("ElevenLabsApiGateway", () => {
       stability: 0.5,
       similarityBoost: 0.8,
       speed: 1,
-      style: 0,
+      style: 0.25,
       format: "mp3",
     });
 
@@ -344,6 +345,12 @@ describe("ElevenLabsApiGateway", () => {
     expect(body.text).toBe(
       "[happily] Olá! [pause] Aqui é da Ótica. [softly] Combinado?",
     );
+    expect(body.apply_text_normalization).toBe("on");
+    // Essential: v3 ignores speed/similarity/speaker boost per ElevenLabs docs.
+    expect(body.voice_settings).toEqual({
+      stability: 0.5,
+      style: 0.25,
+    });
   });
 
   it("gera OGG/Opus compatível com áudio do WhatsApp", async () => {

@@ -258,13 +258,10 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
         text,
         model_id: modelId,
         language_code: "pt",
-        voice_settings: {
-          stability: input.stability,
-          similarity_boost: input.similarityBoost,
-          style: input.style,
-          speed: input.speed,
-          use_speaker_boost: true,
-        },
+        // Essential: Portuguese dates/numbers ("14 horas", "amanhã") need
+        // normalization for natural pronunciation in preview samples.
+        apply_text_normalization: "on",
+        voice_settings: buildPreviewVoiceSettings(modelId, input),
       }),
       signal: AbortSignal.timeout(30_000),
     });
@@ -551,6 +548,38 @@ export function resolvePreviewModelId(
     return "eleven_v3";
   }
   return requestedModelId;
+}
+
+/**
+ * Builds voice_settings for TTS preview.
+ * Official ElevenLabs docs: eleven_v3 does not support speed, similarity, or
+ * speaker boost — those are ignored (or ineffective). Expressiveness on v3
+ * comes from stability + style + Audio Tags.
+ * @example
+ * buildPreviewVoiceSettings("eleven_v3", { stability: 0.4, style: 0.2, ... })
+ * // → { stability: 0.4, style: 0.2 }
+ */
+export function buildPreviewVoiceSettings(
+  modelId: string,
+  input: Pick<
+    GenerateElevenLabsPreviewInput,
+    "stability" | "similarityBoost" | "style" | "speed"
+  >,
+): Record<string, number | boolean> {
+  if (modelId === "eleven_v3") {
+    return {
+      stability: input.stability,
+      style: input.style,
+    };
+  }
+
+  return {
+    stability: input.stability,
+    similarity_boost: input.similarityBoost,
+    style: input.style,
+    speed: input.speed,
+    use_speaker_boost: true,
+  };
 }
 
 const AUDIO_TAG_ALIASES: Record<string, string> = {

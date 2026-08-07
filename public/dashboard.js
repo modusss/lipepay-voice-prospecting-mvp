@@ -261,10 +261,17 @@ function updateSettingsDisplay() {
     elements.voicePreviewFormat.value === "opus"
       ? " O download será OGG/Opus, compatível com áudio do WhatsApp."
       : " O download será MP3.";
+  const previewUsesAudioTags =
+    !isOpenAI && /\[[^\]]+\]/.test(elements.voicePreviewText.value);
   elements.voicePreviewHelp.textContent =
     (isOpenAI
       ? "A amostra usa a voz e a velocidade selecionadas na OpenAI."
-      : "A amostra usa a voz, estabilidade, similaridade, velocidade e Style selecionados na ElevenLabs. Tags como [pause], [softly] ou [amigável] só funcionam no modelo Eleven v3 — a prévia troca para v3 automaticamente quando elas aparecem no texto.") +
+      : previewUsesAudioTags
+        ? "Com Audio Tags, a prévia usa eleven_v3: só Estabilidade e Style entram no payload. Similaridade, velocidade e Speaker Boost não existem no v3 — use tags como [pause], [rushed] ou [drawn out] para ritmo."
+        : "Sem Audio Tags, a prévia usa o modelo do Agent (em geral Flash): estabilidade, similaridade, velocidade, Style e speaker boost vão no payload.") +
+    (isOpenAI
+      ? ""
+      : " Na ligação, o Agent aceita só voz, estabilidade, similaridade e velocidade (0,70–1,20×); Style não tem override por chamada.") +
     ` A geração consome créditos de TTS.${formatDescription}`;
 }
 
