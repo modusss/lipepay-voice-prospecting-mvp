@@ -213,6 +213,17 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
     });
     const responseBody = await response.text();
 
+    // Essential: ElevenLabs returns 409 when the shared library voice is
+    // already on the account. Treat as success and reuse the existing id.
+    if (response.status === 409) {
+      const existingVoiceId = await this.#resolveExistingImportedVoiceId(
+        input,
+        responseBody,
+      );
+      this.#importedVoiceIds.set(input.voiceId, existingVoiceId);
+      return existingVoiceId;
+    }
+
     if (!response.ok) {
       const permissionHint =
         response.status === 401 || response.status === 403
@@ -237,6 +248,39 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
 
     this.#importedVoiceIds.set(input.voiceId, value.voice_id);
     return value.voice_id;
+  }
+
+  /**
+   * Resolves the account voice id after a 409 "already exists" import.
+   * Prefers body.voice_id, then account voices by original_voice_id / same id /
+   * name, then falls back to the library voice id (often usable for TTS).
+   */
+  async #resolveExistingImportedVoiceId(
+    input: ImportElevenLabsVoiceInput,
+    conflictBody: string,
+  ): Promise<string> {
+    const fromBody = extractVoiceId(conflictBody);
+    if (fromBody !== undefined) {
+      return fromBody;
+    }
+
+    try {
+      const voicesResponse = await this.#requestJson(
+        "/v2/voices?page_size=100&sort=name&sort_direction=asc&include_total_count=false",
+        "vozes",
+      );
+      const matched = findAccountVoiceIdForLibraryVoice(
+        voicesResponse,
+        input,
+      );
+      if (matched !== undefined) {
+        return matched;
+      }
+    } catch {
+      // Fall through to library id — preview/TTS may still work.
+    }
+
+    return input.voiceId;
   }
 
   async generateVoicePreview(
@@ -322,6 +366,60 @@ export class ElevenLabsApiGateway implements ElevenLabsGateway {
 type AccountVoiceOption = ElevenLabsVoiceOption & {
   originalVoiceId?: string;
 };
+
+function extractVoiceId(body: string): string | undefined {
+  try {
+    const value = JSON.parse(body) as unknown;
+    if (
+      isRecord(value) &&
+      typeof value.voice_id === "string" &&
+      value.voice_id.length > 0
+    ) {
+      return value.voice_id;
+    }
+  } catch {
+    // Ignore non-JSON conflict bodies from ElevenLabs.
+  }
+  return undefined;
+}
+
+/**
+ * Finds an account voice that corresponds to a previously imported library voice.
+ * Matches original_voice_id, identical voice_id, then exact name.
+ */
+function findAccountVoiceIdForLibraryVoice(
+  value: unknown,
+  input: ImportElevenLabsVoiceInput,
+): string | undefined {
+  const items =
+    isRecord(value) && Array.isArray(value.voices) ? value.voices : [];
+  const targetName = input.name.trim().toLowerCase();
+
+  let byName: string | undefined;
+  for (const item of items) {
+    if (!isRecord(item) || typeof item.voice_id !== "string") {
+      continue;
+    }
+    if (item.voice_id === input.voiceId) {
+      return item.voice_id;
+    }
+    const sharing = isRecord(item.sharing) ? item.sharing : {};
+    if (
+      typeof sharing.original_voice_id === "string" &&
+      sharing.original_voice_id === input.voiceId
+    ) {
+      return item.voice_id;
+    }
+    if (
+      byName === undefined &&
+      typeof item.name === "string" &&
+      item.name.trim().toLowerCase() === targetName
+    ) {
+      byName = item.voice_id;
+    }
+  }
+  return byName;
+}
 
 function parseAccountVoices(value: unknown): AccountVoiceOption[] {
   const items =

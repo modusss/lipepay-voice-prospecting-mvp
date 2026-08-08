@@ -302,6 +302,97 @@ describe("ElevenLabsApiGateway", () => {
     });
   });
 
+  it("reusa a voz já importada quando ElevenLabs responde 409", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ detail: { status: "voice_already_exists" } }),
+          {
+            status: 409,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            voices: [
+              {
+                voice_id: "voice_account_copy",
+                name: "Voz Brasileira Feminina",
+                sharing: { original_voice_id: "voice_biblioteca" },
+                labels: { gender: "female" },
+                verified_languages: [
+                  {
+                    language: "pt",
+                    locale: "pt-BR",
+                    accent: "brazilian",
+                    preview_url: "https://audio.example.test/preview.mp3",
+                  },
+                ],
+              },
+            ],
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      );
+    const gateway = new ElevenLabsApiGateway(
+      "elevenlabs-api-key-for-tests",
+      "agent_test123",
+      fetchMock as typeof fetch,
+    );
+
+    const voiceId = await gateway.importSharedVoice({
+      voiceId: "voice_biblioteca",
+      publicOwnerId: "owner_brazilian_voice_123456",
+      name: "Voz Brasileira Feminina",
+    });
+
+    expect(voiceId).toBe("voice_account_copy");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [addUrl] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(addUrl).toContain("/v1/voices/add/");
+    const [listUrl] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(listUrl).toContain("/v2/voices");
+
+    // Second call must hit the in-memory cache (no extra HTTP).
+    const cached = await gateway.importSharedVoice({
+      voiceId: "voice_biblioteca",
+      publicOwnerId: "owner_brazilian_voice_123456",
+      name: "Voz Brasileira Feminina",
+    });
+    expect(cached).toBe("voice_account_copy");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("reusa voice_id do corpo 409 sem listar a conta", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ voice_id: "voice_from_conflict_body" }), {
+        status: 409,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const gateway = new ElevenLabsApiGateway(
+      "elevenlabs-api-key-for-tests",
+      "agent_test123",
+      fetchMock as typeof fetch,
+    );
+
+    const voiceId = await gateway.importSharedVoice({
+      voiceId: "voice_biblioteca",
+      publicOwnerId: "owner_brazilian_voice_123456",
+      name: "Voz Brasileira Feminina",
+    });
+
+    expect(voiceId).toBe("voice_from_conflict_body");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+
   it("gera amostra usando os ajustes finos selecionados", async () => {
     const audio = new Uint8Array([73, 68, 51, 4]);
     const fetchMock = vi.fn().mockResolvedValue(
