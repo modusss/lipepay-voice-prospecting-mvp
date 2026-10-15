@@ -17,7 +17,7 @@
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
-    "dotenv": "17.2.3",
+    "dotenv": "17.4.2",
     "express": "5.2.1",
     "openai": "7.0.0",
     "twilio": "6.0.2",
